@@ -87,3 +87,48 @@ export interface FilterOptions {
   departments: string[];
   breadthRequirements: string[];
 }
+
+export interface AgentStatus {
+  configured: boolean;
+  model: string;
+}
+
+export interface AgentToolCall {
+  name: string;
+  label: string;
+  args: Record<string, any>;
+  summary: string;
+}
+
+export interface PathExplorerState {
+  tool: "pathfind" | "postreqs";
+  completed: string[];
+  desired: string[];
+  avoided: string[];
+}
+
+export interface AgentGraphPreview {
+  title: string;
+  subtitle: string;
+  source_tool: string;
+  graph_data: GraphData | null;
+  open_in_graph_query?: string | null;
+  path_explorer_state?: PathExplorerState | null;
+  too_large_note?: string | null;
+}
+
+export interface AgentChatResponse {
+  reply: string;
+  model: string;
+  tool_calls: AgentToolCall[];
+  graph_preview: AgentGraphPreview | null;
+}
+
+export interface AgentChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  tool_calls?: AgentToolCall[];
+  graph_preview?: AgentGraphPreview | null;
+  error?: boolean;
+}

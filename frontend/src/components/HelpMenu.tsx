@@ -58,6 +58,23 @@ export const helpTemplatePathExplorer = (
   </>
 );
 
+export const helpTemplateAiAdvisor = (
+  <>
+    <h1 className="text-base font-semibold">AI Advisor</h1>
+    <p>
+      Ask natural-language questions about UofT Arts & Science courses,
+      prerequisites, programs, breadth/CR-NCR filters, unlocked courses, and
+      optimal course paths.
+    </p>
+    <h1 className="mt-4 text-base font-semibold">Live Graph Preview</h1>
+    <p>
+      Tool calls automatically render an interactive 2D graph on the right.
+      Click any course code badge in the chat or any node in the graph to
+      inspect course details, or jump directly to 2D Graph / Path Explorer.
+    </p>
+  </>
+);
+
 export default function HelpMenu({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
 

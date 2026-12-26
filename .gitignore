@@ -6,6 +6,13 @@
 /.lsp/.cache/
 .worktrees
 
+# ===========
+# Environment
+# ===========
+.env
+.env.local
+.env.*.local
+
 # ==================
 # Python / Notebook
 # ==================
