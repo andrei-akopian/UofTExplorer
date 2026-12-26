@@ -13,6 +13,7 @@ import socket
 import json
 import os
 from typing import Any
+from dotenv import load_dotenv
 from flask import (
     Flask,
     Response,
@@ -32,6 +33,9 @@ from core.algorithms import (
     traversers,
 )
 from core.deconstructor import deconstruct_course_graph
+from server.agent import get_agent_status, run_agent_chat
+
+load_dotenv()
 
 app = Flask(__name__, static_folder="../frontend/dist")
 
@@ -380,6 +384,46 @@ def get_stats() -> ResponseReturnValue:
     except Exception as e:
         app.logger.warning(e)
         return jsonify({"error": "Internal error"}), 500
+
+
+@app.route("/api/agent/status", methods=["GET"])
+def agent_status() -> ResponseReturnValue:
+    """
+    Return whether the Gemini AI Advisor is configured and which model is active.
+    """
+    return jsonify(get_agent_status()), 200
+
+
+@app.route("/api/agent/chat", methods=["POST"])
+def agent_chat() -> ResponseReturnValue:
+    """
+    Run a multi-turn AI Advisor conversation with internal graph and Path Explorer tools.
+    """
+    try:
+        request_data = request.get_json(silent=True) or {}
+        messages = request_data.get("messages")
+        if not isinstance(messages, list) or len(messages) == 0:
+            return (
+                jsonify({"error": "Bad request: 'messages' must be a non-empty list."}),
+                400,
+            )
+
+        result = run_agent_chat(
+            COURSE_GRAPH_CONTAINER,
+            get_global_statistics_from_file,
+            messages,
+        )
+        return jsonify(result), 200
+
+    except RuntimeError as e:
+        app.logger.warning("AI Advisor configuration error: %s", e)
+        return jsonify({"error": str(e)}), 503
+    except ValueError as e:
+        app.logger.warning("AI Advisor bad request: %s", e)
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        app.logger.exception("AI Advisor error")
+        return jsonify({"error": f"AI Advisor request failed: {str(e)}"}), 500
 
 
 def find_port() -> int:

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { GraphData } from "../types";
 import CourseSearchBar from "../components/search/CourseSearchBar";
 import GraphVis2D from "../components/graph/GraphVis2D";
@@ -22,6 +23,9 @@ interface HistoryPacket {
 const MaxHistoryCount = 10;
 
 export default function PathExplorer() {
+  const [searchParams] = useSearchParams();
+  const hasHydratedFromUrlRef = useRef<boolean>(false);
+
   const [completedCourses, setCompletedCourses] = useState<string[]>([]);
   const [avoidedCourses, setAvoidedCourses] = useState<string[]>([]);
   const [desiredCourses, setDesiredCourses] = useState<string[]>([]);
@@ -104,6 +108,37 @@ export default function PathExplorer() {
     isHistoryLoadFetchRef.current = true;
     setHistoryLoadFetchTrigger([!historyLoadFetchTrigger[0], packet.tool]);
   }, []);
+
+  useEffect(() => {
+    if (hasHydratedFromUrlRef.current) return;
+    const toolParam = searchParams.get("tool");
+    if (toolParam !== "pathfind" && toolParam !== "postreqs") return;
+
+    const parseList = (key: string) =>
+      (searchParams.get(key) || "")
+        .split(",")
+        .map((c) => c.trim().toUpperCase())
+        .filter(Boolean);
+
+    const nextCompleted = parseList("completed");
+    const nextDesired = parseList("desired");
+    const nextAvoided = parseList("avoided");
+
+    if (
+      nextCompleted.length === 0 &&
+      nextDesired.length === 0 &&
+      nextAvoided.length === 0
+    ) {
+      return;
+    }
+
+    hasHydratedFromUrlRef.current = true;
+    setCompletedCourses(nextCompleted);
+    setDesiredCourses(nextDesired);
+    setAvoidedCourses(nextAvoided);
+    isHistoryLoadFetchRef.current = true;
+    setHistoryLoadFetchTrigger((prev) => [!prev[0], toolParam]);
+  }, [searchParams]);
 
   useEffect(() => {
     switch (historyLoadFetchTrigger[1]) {

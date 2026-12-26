@@ -7,6 +7,7 @@ import Graph2D from "./pages/Graph2D";
 import Graph3D from "./pages/Graph3D";
 import PathExplorer from "./pages/PathExplorer";
 import GlobalStats from "./pages/GlobalStats";
+import AiAdvisor from "./pages/AiAdvisor";
 import NotFound from "./pages/NotFound";
 import NavBar from "./components/NavBar";
 
@@ -15,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/graph/2d": "2D Graph",
   "/graph/3d": "3D Graph",
   "/path-explorer": "Path Explorer",
+  "/ai-advisor": "AI Advisor",
   "/global-stats": "Global Statistics",
   "*": "404 Not Found",
 };
@@ -67,6 +69,7 @@ function App() {
             <Route path="/graph/2d" element={<Graph2D />} />
             <Route path="/graph/3d" element={<Graph3D />} />
             <Route path="/path-explorer" element={<PathExplorer />} />
+            <Route path="/ai-advisor" element={<AiAdvisor />} />
             <Route path="/global-stats" element={<GlobalStats />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

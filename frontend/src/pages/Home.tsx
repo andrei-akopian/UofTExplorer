@@ -34,8 +34,8 @@ export default function Home() {
           .
         </p>
 
-        <div className="mt-8 flex flex-col gap-4 lg:mt-10 lg:flex-row">
-          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-8">
+        <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:mt-10 lg:grid-cols-4">
+          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-6">
             <h2 className="mb-2 text-xl">
               <strong>Graph Explorer</strong>
             </h2>
@@ -47,7 +47,7 @@ export default function Home() {
               Note: Loading large graphs may take a few minutes and use a
               significant amount of computer memory.
             </div>
-            <div className="mt-4 flex flex-wrap gap-3">
+            <div className="mt-auto flex flex-wrap gap-3 pt-6">
               <Link
                 to="/graph/2d"
                 className="from-btn-gradient-from to-btn-gradient-to cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
@@ -63,7 +63,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-8">
+          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-6">
             <h2 className="mb-2 text-xl">
               <strong>Path Explorer</strong>
             </h2>
@@ -71,17 +71,36 @@ export default function Home() {
               Find out which courses you're eligible to take, and discover the
               shortest path to reach your desired courses.
             </div>
-            <div className="mt-10">
+            <div className="mt-auto pt-6">
               <Link
                 to="/path-explorer"
-                className="from-btn-gradient-from to-btn-gradient-to cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
+                className="from-btn-gradient-from to-btn-gradient-to inline-block cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
               >
                 Check out Path Explorer
               </Link>
             </div>
           </div>
 
-          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-8">
+          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-6">
+            <h2 className="mb-2 text-xl">
+              <strong>AI Advisor</strong>
+            </h2>
+            <div>
+              Ask questions in natural language — powered by Gemini with live
+              internal graph queries, SAT path planning, and interactive graph
+              previews.
+            </div>
+            <div className="mt-auto pt-6">
+              <Link
+                to="/ai-advisor"
+                className="from-btn-gradient-from to-btn-gradient-to inline-block cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
+              >
+                Ask AI Advisor
+              </Link>
+            </div>
+          </div>
+
+          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-6">
             <h2 className="mb-2 text-xl">
               <strong>Global Statistics</strong>
             </h2>
@@ -89,10 +108,10 @@ export default function Home() {
               Get an overview of the global statistics across courses at the
               Faculty of Arts & Science.
             </div>
-            <div className="mt-10">
+            <div className="mt-auto pt-6">
               <Link
                 to="/global-stats"
-                className="from-btn-gradient-from to-btn-gradient-to cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
+                className="from-btn-gradient-from to-btn-gradient-to inline-block cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
               >
                 Check out Global Stats
               </Link>

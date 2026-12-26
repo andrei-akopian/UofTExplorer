@@ -7,6 +7,7 @@ const links = [
   { label: "2D Graph", href: "/graph/2d" },
   { label: "3D Graph", href: "/graph/3d" },
   { label: "Path Explorer", href: "/path-explorer" },
+  { label: "AI Advisor", href: "/ai-advisor" },
   { label: "Global Statistics", href: "/global-stats" },
 ];
 

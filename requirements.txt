@@ -13,6 +13,10 @@ gunicorn
 z3-solver
 coloraide
 
+# AI Advisor (Gemini API)
+google-genai
+python-dotenv
+
 # Statistics
 matplotlib
 
