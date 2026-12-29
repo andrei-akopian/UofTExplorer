@@ -74,7 +74,7 @@ function doubleFigure(
 
 export default function GlobalStats() {
   return (
-    <div className="bg-page-bg text-text-body flex min-h-screen justify-center overflow-y-auto font-serif">
+    <div className="bg-page-bg text-text-body flex justify-center font-serif">
       <div className="w-full min-w-0 px-4 py-6 sm:mx-auto sm:max-w-[80ch] sm:px-6 sm:py-8">
         <article className="leading-6 [counter-reset:theorem_figcaption_tablecaption] sm:leading-7">
           <h1 className="mt-4 mb-4 text-center text-2xl font-semibold sm:mt-6 sm:text-3xl">
