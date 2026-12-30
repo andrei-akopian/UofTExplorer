@@ -166,68 +166,69 @@ function ScheduleGroupCard({
             </span>
           )}
         </div>
-        {varyingCourses.length > 0 && (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              {varyingCourses.map((course) => {
-                const currentSection = focusedSections[course];
-                const selectValue =
-                  currentSection === undefined
-                    ? ANY_SECTION
-                    : currentSection || EMPTY_SECTION;
-                return (
-                  <label
-                    key={course}
-                    className="text-text-muted flex items-center gap-2 text-xs"
-                  >
-                    Focus {course}
-                    <select
-                      aria-label={`Focus ${course}`}
-                      value={selectValue}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        onFocusChange(
-                          group.index,
-                          course,
-                          value === ANY_SECTION
-                            ? null
-                            : value === EMPTY_SECTION
-                              ? ""
-                              : value,
-                        );
-                      }}
-                      className="bg-input-bg border-input-border text-text-body max-w-56 rounded-md border px-2 py-1.5"
-                    >
-                      <option value={ANY_SECTION}>Any section</option>
-                      {[...(choicesByCourse.get(course) ?? [])].map(
-                        (section) => (
-                          <option
-                            key={section || EMPTY_SECTION}
-                            value={section || EMPTY_SECTION}
-                          >
-                            {section || "(no meeting)"}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                );
-              })}
-              {Object.keys(focusedSections).length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onFocusChange(group.index, "", null)}
-                  className="text-link hover:text-link-hover text-xs underline"
+        {(varyingCourses.length > 0 ||
+          Object.keys(focusedSections).length > 0) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {varyingCourses.map((course) => {
+              const currentSection = focusedSections[course];
+              const selectValue =
+                currentSection === undefined
+                  ? ANY_SECTION
+                  : currentSection || EMPTY_SECTION;
+              return (
+                <label
+                  key={course}
+                  className="text-text-muted flex items-center gap-2 text-xs"
                 >
-                  Clear focus
-                </button>
-              )}
-            </div>
-            <p className="text-text-muted text-xs">
-              Faint timetable blocks are alternatives. Click one to focus that
-              section; other components remain open.
-            </p>
-          </>
+                  Focus {course}
+                  <select
+                    aria-label={`Focus ${course}`}
+                    value={selectValue}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      onFocusChange(
+                        group.index,
+                        course,
+                        value === ANY_SECTION
+                          ? null
+                          : value === EMPTY_SECTION
+                            ? ""
+                            : value,
+                      );
+                    }}
+                    className="bg-input-bg border-input-border text-text-body max-w-56 rounded-md border px-2 py-1.5"
+                  >
+                    <option value={ANY_SECTION}>Any section</option>
+                    {[...(choicesByCourse.get(course) ?? [])].map(
+                      (section) => (
+                        <option
+                          key={section || EMPTY_SECTION}
+                          value={section || EMPTY_SECTION}
+                        >
+                          {section || "(no meeting)"}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+              );
+            })}
+            {Object.keys(focusedSections).length > 0 && (
+              <button
+                type="button"
+                onClick={() => onFocusChange(group.index, "", null)}
+                className="text-link hover:text-link-hover text-xs underline"
+              >
+                Clear focus
+              </button>
+            )}
+          </div>
+        )}
+        {varyingCourses.length > 0 && (
+          <p className="text-text-muted text-xs">
+            Faint timetable blocks are alternatives. Click one to focus that
+            section; other components remain open.
+          </p>
         )}
       </div>
       <div className="overflow-x-auto">
@@ -268,24 +269,29 @@ function ScheduleGroupCard({
                             focusedSections,
                             course,
                           );
-                          return (
-                            <span
+                          return isFocused ? (
+                            <button
                               key={course}
-                              title={
-                                isFocused ? `${course} is focused` : course
+                              type="button"
+                              title={`${course} is focused; click to unfocus`}
+                              aria-label={`Unfocus ${course} section ${focusedSections[course] || "with no meeting"}`}
+                              onClick={() =>
+                                onFocusChange(group.index, course, null)
                               }
-                              className={`rounded px-1 py-1 font-semibold ${
-                                isFocused
-                                  ? "border-2 border-primary bg-badge-bg text-badge-text"
-                                  : "bg-badge-bg text-badge-text"
-                              }`}
+                              className="rounded border-2 border-primary bg-badge-bg px-1 py-1 text-left font-semibold text-badge-text hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                             >
                               {course}
-                              {isFocused && (
-                                <span className="ml-1 text-[0.6rem]">
-                                  Focused
-                                </span>
-                              )}
+                              <span className="ml-1 text-[0.6rem]">
+                                Focused
+                              </span>
+                            </button>
+                          ) : (
+                            <span
+                              key={course}
+                              title={course}
+                              className="rounded bg-badge-bg px-1 py-1 font-semibold text-badge-text"
+                            >
+                              {course}
                             </span>
                           );
                         })}
