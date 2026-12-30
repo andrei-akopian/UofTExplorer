@@ -104,7 +104,10 @@ def _schedule_payload(schedule: Schedule, index: int, scores: list[Any]) -> dict
 
 
 def solve_schedule(
-    query: Any, postprocess: Any = None, limit: Any = 24
+    query: Any,
+    postprocess: Any = None,
+    limit: Any = 24,
+    group_by: Any = None,
 ) -> dict[str, Any]:
     """Validate and solve a course query, returning ranked schedules and grids."""
     validated_query = _validate_query(query)
@@ -118,9 +121,18 @@ def solve_schedule(
         raise ValueError("Post-processing options must be a list of known options.")
 
     if isinstance(limit, bool) or not isinstance(limit, int):
-        raise ValueError("Result limit must be an integer from 1 to 100.")
+        raise ValueError("Group limit must be an integer from 1 to 100.")
     if not 1 <= limit <= MAX_RESULT_LIMIT:
-        raise ValueError("Result limit must be an integer from 1 to 100.")
+        raise ValueError("Group limit must be an integer from 1 to 100.")
+
+    if group_by is None:
+        group_by = []
+    if not isinstance(group_by, list) or not all(
+        isinstance(course, str) and course in validated_query
+        for course in group_by
+    ):
+        raise ValueError("Groupable components must be course names in the query.")
+    groupable_courses = set(group_by)
 
     timeframe = TimeWeek()
     groups = [
@@ -138,10 +150,41 @@ def solve_schedule(
         sort_chain.add_chain(calc, selector, filtering, label)
     results = sort_chain.evaluate()
 
+    grouped_results: dict[tuple[tuple[str, str], ...], list[tuple[Schedule, list]]] = {}
+    for schedule, scores in results:
+        stable_sections = tuple(
+            (course, schedule.assignment[course].name)
+            for course in validated_query
+            if course not in groupable_courses
+        )
+        grouped_results.setdefault(stable_sections, []).append((schedule, scores))
+
+    groups = []
+    for group_index, variants in enumerate(
+        list(grouped_results.values())[:limit], start=1
+    ):
+        first_schedule = variants[0][0]
+        common_assignment = [
+            {"course": course, "section": first_schedule.assignment[course].name}
+            for course in validated_query
+            if course not in groupable_courses
+        ]
+        groups.append(
+            {
+                "index": group_index,
+                "common_assignment": common_assignment,
+                "variants": [
+                    _schedule_payload(schedule, variant_index, scores)
+                    for variant_index, (schedule, scores) in enumerate(
+                        variants, start=1
+                    )
+                ],
+            }
+        )
+
     return {
-        "count": len(results),
-        "schedules": [
-            _schedule_payload(schedule, index, scores)
-            for index, (schedule, scores) in enumerate(results[:limit], start=1)
-        ],
+        "count": len(grouped_results),
+        "schedule_count": len(results),
+        "groupable_courses": list(group_by),
+        "groups": groups,
     }

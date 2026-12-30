@@ -13,10 +13,44 @@ type ScheduleResult = {
   scores: (number | string | boolean)[];
 };
 
+type ScheduleGroup = {
+  index: number;
+  common_assignment: { course: string; section: string }[];
+  variants: ScheduleResult[];
+};
+
 type SolveResponse = {
   count: number;
-  schedules: ScheduleResult[];
+  schedule_count: number;
+  groupable_courses: string[];
+  groups: ScheduleGroup[];
 };
+
+function parseCourseKeys(queryText: string): string[] | null {
+  try {
+    const query: unknown = JSON.parse(queryText);
+    if (query && typeof query === "object" && !Array.isArray(query)) {
+      return Object.keys(query);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getDefaultGroupableCourses(courseKeys: string[]): string[] {
+  return courseKeys.filter((course) => /(?:T|TUT|TUTORIAL)$/i.test(course));
+}
+
+function getVariantLabel(
+  variant: ScheduleResult,
+  groupableCourses: string[],
+): string {
+  const assignments = variant.assignment
+    .filter(({ course }) => groupableCourses.includes(course))
+    .map(({ course, section }) => `${course} ${section || "(no meeting)"}`);
+  return assignments.length > 0 ? assignments.join(", ") : "Same sections";
+}
 
 async function responseError(response: Response): Promise<string> {
   try {
@@ -31,11 +65,16 @@ export default function Scheduler() {
   const [options, setOptions] = useState<SchedulerOptions | null>(null);
   const [selectedFile, setSelectedFile] = useState("");
   const [queryText, setQueryText] = useState("");
+  const [groupableCourses, setGroupableCourses] = useState<string[]>([]);
   const [selectedPostprocess, setSelectedPostprocess] = useState<string[]>([]);
   const [limit, setLimit] = useState("24");
   const [result, setResult] = useState<SolveResponse | null>(null);
+  const [selectedVariants, setSelectedVariants] = useState<
+    Record<number, number>
+  >({});
   const [error, setError] = useState("");
   const [isBuilding, setIsBuilding] = useState(false);
+  const courseKeys = parseCourseKeys(queryText) ?? [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,8 +90,12 @@ export default function Scheduler() {
         const firstFile = Object.keys(data.data_files)[0];
         setOptions(data);
         if (firstFile) {
+          const firstQuery = data.data_files[firstFile];
           setSelectedFile(firstFile);
-          setQueryText(JSON.stringify(data.data_files[firstFile], null, 2));
+          setQueryText(JSON.stringify(firstQuery, null, 2));
+          setGroupableCourses(
+            getDefaultGroupableCourses(Object.keys(firstQuery)),
+          );
         }
       } catch (loadError) {
         if (!controller.signal.aborted) {
@@ -73,6 +116,7 @@ export default function Scheduler() {
     event.preventDefault();
     setError("");
     setResult(null);
+    setSelectedVariants({});
 
     let query: unknown;
     try {
@@ -91,6 +135,7 @@ export default function Scheduler() {
           query,
           postprocess: selectedPostprocess,
           limit: Number(limit),
+          group_by: groupableCourses,
         }),
       });
       if (!response.ok) {
@@ -112,7 +157,25 @@ export default function Scheduler() {
     setSelectedFile(filename);
     setResult(null);
     if (options) {
-      setQueryText(JSON.stringify(options.data_files[filename], null, 2));
+      const query = options.data_files[filename];
+      setQueryText(JSON.stringify(query, null, 2));
+      setGroupableCourses(getDefaultGroupableCourses(Object.keys(query)));
+    }
+  };
+
+  const updateQueryText = (value: string) => {
+    setQueryText(value);
+    setResult(null);
+    setSelectedVariants({});
+    const nextKeys = parseCourseKeys(value);
+    if (nextKeys) {
+      setGroupableCourses((selected) => {
+        const retained = selected.filter((course) => nextKeys.includes(course));
+        const defaults = getDefaultGroupableCourses(nextKeys).filter(
+          (course) => !retained.includes(course),
+        );
+        return [...retained, ...defaults];
+      });
     }
   };
 
@@ -163,7 +226,7 @@ export default function Scheduler() {
             <textarea
               id="scheduler-course-data"
               value={queryText}
-              onChange={(event) => setQueryText(event.currentTarget.value)}
+              onChange={(event) => updateQueryText(event.currentTarget.value)}
               spellCheck={false}
               rows={18}
               placeholder={'{"CSC108H": ["M0910", "T1112"]}'}
@@ -174,6 +237,47 @@ export default function Scheduler() {
               times. For example, <code>MW0910</code> means 9–10 AM on Monday
               and Wednesday.
             </p>
+
+            <fieldset className="border-border-panel mb-5 border-t pt-4">
+              <legend className="mb-2 text-sm font-semibold">
+                Group variations for
+              </legend>
+              <p className="text-text-muted mb-2 text-xs leading-relaxed">
+                Selected components may use different sections within one
+                group. All other course sections stay the same. Tutorial-like
+                keys are preselected; adjust these choices as needed.
+              </p>
+              {courseKeys.length > 0 ? (
+                <div className="max-h-44 space-y-1 overflow-y-auto">
+                  {courseKeys.map((course) => (
+                    <label
+                      key={course}
+                      className="text-text-secondary flex items-center gap-2 py-1 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={groupableCourses.includes(course)}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setResult(null);
+                          setSelectedVariants({});
+                          setGroupableCourses((selected) =>
+                            checked
+                              ? [...selected, course]
+                              : selected.filter((item) => item !== course),
+                          );
+                        }}
+                      />
+                      {course}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-text-muted text-xs">
+                  Enter valid course JSON to choose groupable components.
+                </p>
+              )}
+            </fieldset>
 
             <fieldset className="border-border-panel mb-5 border-t pt-4">
               <legend className="mb-2 text-sm font-semibold">
@@ -189,6 +293,7 @@ export default function Scheduler() {
                     checked={selectedPostprocess.includes(name)}
                     onChange={(event) => {
                       const checked = event.currentTarget.checked;
+                      setResult(null);
                       setSelectedPostprocess((selected) =>
                         checked
                           ? [...selected, name]
@@ -206,7 +311,7 @@ export default function Scheduler() {
                 htmlFor="scheduler-result-limit"
                 className="text-text-muted text-sm"
               >
-                Maximum results
+                Maximum groups
                 <input
                   id="scheduler-result-limit"
                   type="number"
@@ -244,50 +349,117 @@ export default function Scheduler() {
             {result ? (
               <>
                 <p className="text-text-muted mb-4 text-sm">
-                  {result.count} schedule{result.count === 1 ? "" : "s"} found
-                  {result.count > result.schedules.length
-                    ? `; showing ${result.schedules.length}`
+                  {result.count} schedule group
+                  {result.count === 1 ? "" : "s"} from {result.schedule_count}{" "}
+                  schedule{result.schedule_count === 1 ? "" : "s"}
+                  {result.count > result.groups.length
+                    ? `; showing ${result.groups.length} groups`
                     : ""}
                   .
                 </p>
-                {result.schedules.length === 0 ? (
+                {result.groups.length === 0 ? (
                   <div className="border-border-panel bg-panel-bg rounded-xl border p-6">
                     No conflict-free schedules match these course sections.
                   </div>
                 ) : (
-                  result.schedules.map((schedule) => (
+                  result.groups.map((group) => {
+                    const selectedVariantIndex =
+                      selectedVariants[group.index] ?? 0;
+                    const selectedVariant =
+                      group.variants[selectedVariantIndex] ?? group.variants[0];
+                    const variantCourses = result.groupable_courses;
+
+                    return (
                     <article
-                      key={schedule.index}
+                      key={group.index}
                       className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border"
                     >
                       <div className="border-border-panel flex flex-col gap-3 border-b p-4">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                           <h2 className="font-semibold">
-                            Schedule {schedule.index}
+                            Schedule group {group.index}
                           </h2>
-                          {schedule.scores.length > 0 && (
+                          {group.variants.length > 1 && (
+                            <label className="text-text-muted flex items-center gap-2 text-sm">
+                              Variant
+                              <select
+                                value={selectedVariantIndex}
+                                onChange={(event) => {
+                                  const variantIndex = Number(
+                                    event.currentTarget.value,
+                                  );
+                                  setSelectedVariants((selected) => ({
+                                    ...selected,
+                                    [group.index]: variantIndex,
+                                  }));
+                                }}
+                                className="bg-input-bg border-input-border text-text-body max-w-72 rounded-md border px-2 py-1"
+                              >
+                                {group.variants.map((variant, index) => (
+                                  <option key={index} value={index}>
+                                    {index + 1}.{" "}
+                                    {getVariantLabel(variant, variantCourses)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {selectedVariant.scores.length > 0 && (
                             <p className="text-text-muted text-sm">
-                              Scores: {schedule.scores.join(" / ")}
+                              Scores: {selectedVariant.scores.join(" / ")}
                             </p>
                           )}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {schedule.assignment.map(({ course, section }) => (
+                          {group.common_assignment.map(
+                            ({ course, section }) => (
                             <span
                               key={course}
                               className="border-input-border bg-surface-1 rounded-md border px-2 py-1 text-xs"
                             >
                               <strong>{course}</strong> {section}
                             </span>
-                          ))}
+                            ),
+                          )}
+                          {group.common_assignment.length === 0 && (
+                            <span className="text-text-muted text-xs">
+                              No fixed course sections in this group
+                            </span>
+                          )}
                         </div>
+                        {variantCourses.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-text-muted text-xs">
+                              Grouped choices:
+                            </span>
+                            {selectedVariant.assignment
+                              .filter(({ course }) =>
+                                variantCourses.includes(course),
+                              )
+                              .map(({ course, section }) => (
+                                <span
+                                  key={course}
+                                  className="border-input-border rounded-md border px-2 py-1 text-xs"
+                                >
+                                  <strong>{course}</strong>{" "}
+                                  {section || "(no meeting)"}
+                                </span>
+                              ))}
+                            {group.variants.length > 1 && (
+                              <span className="text-text-muted text-xs">
+                                {selectedVariantIndex + 1} of{" "}
+                                {group.variants.length} variants
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
                           <thead className="bg-surface-1 text-text-secondary">
                             <tr>
                               <th className="w-16 px-2 py-3">Time</th>
-                              {schedule.days.map((day) => (
+                              {selectedVariant.days.map((day) => (
                                 <th key={day} className="px-2 py-3">
                                   {day}
                                 </th>
@@ -295,14 +467,14 @@ export default function Scheduler() {
                             </tr>
                           </thead>
                           <tbody>
-                            {schedule.rows.map((row) => (
+                            {selectedVariant.rows.map((row) => (
                               <tr key={row.hour}>
                                 <th className="border-border-panel text-text-muted border-t px-2 py-2 font-medium">
                                   {row.hour}
                                 </th>
                                 {row.cells.map((courses, dayIndex) => (
                                   <td
-                                    key={schedule.days[dayIndex]}
+                                    key={selectedVariant.days[dayIndex]}
                                     className={`border-border-panel border-t px-2 py-2 ${courses.length ? "bg-badge-bg text-badge-text font-semibold" : ""}`}
                                   >
                                     {courses.join(", ")}
@@ -314,7 +486,8 @@ export default function Scheduler() {
                         </table>
                       </div>
                     </article>
-                  ))
+                    );
+                  })
                 )}
               </>
             ) : (

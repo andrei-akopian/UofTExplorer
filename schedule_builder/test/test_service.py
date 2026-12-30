@@ -19,7 +19,7 @@ class ScheduleServiceTests(unittest.TestCase):
         )
 
         self.assertEqual(result["count"], 1)
-        schedule = result["schedules"][0]
+        schedule = result["groups"][0]["variants"][0]
         self.assertEqual(
             {entry["course"]: entry["section"] for entry in schedule["assignment"]},
             {"CSC101H": "T0910", "MAT101H": "M0910"},
@@ -38,7 +38,34 @@ class ScheduleServiceTests(unittest.TestCase):
         )
 
         self.assertEqual(result["count"], 2)
-        self.assertTrue(all(schedule["scores"] for schedule in result["schedules"]))
+        self.assertTrue(
+            all(
+                variant["scores"]
+                for group in result["groups"]
+                for variant in group["variants"]
+            )
+        )
+
+    def test_groupable_course_variations_share_a_group(self):
+        query = {"CSC101H": ["M0910"], "CSC101T": ["T1011", "T1112"]}
+
+        result = solve_schedule(query, group_by=["CSC101T"])
+
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["schedule_count"], 2)
+        group = result["groups"][0]
+        self.assertEqual(group["common_assignment"], [{"course": "CSC101H", "section": "M0910"}])
+        self.assertEqual(len(group["variants"]), 2)
+
+    def test_limit_counts_groups_and_keeps_all_group_variants(self):
+        query = {"CSC101H": ["M0910", "W0910"], "CSC101T": ["T1011", "T1112"]}
+
+        result = solve_schedule(query, limit=1, group_by=["CSC101T"])
+
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["schedule_count"], 4)
+        self.assertEqual(len(result["groups"]), 1)
+        self.assertEqual(len(result["groups"][0]["variants"]), 2)
 
     def test_unknown_postprocessing_option_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "known options"):

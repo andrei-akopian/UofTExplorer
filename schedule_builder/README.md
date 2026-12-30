@@ -3,6 +3,10 @@
 This package powers the Scheduler in UofTExplorer and keeps the original Flask
 GUI and interactive CLI available as standalone tools.
 
+In the UofTExplorer UI, schedule results can be grouped by components you
+choose. Tutorial-like course keys ending in `T` are selected by default; use
+the variant selector to compare the alternate section times within each group.
+
 From the repository root, start the GUI with:
 
 ```bash
