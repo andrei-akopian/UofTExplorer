@@ -356,3 +356,20 @@ a:hover {
 ::selection {
   background: color-mix(in srgb, var(--color-primary) 35%, transparent);
 }
+
+.scheduler-course-block {
+  background-color: hsl(var(--scheduler-course-hue) 78% 91%);
+  color: hsl(var(--scheduler-course-hue) 58% 27%);
+}
+
+:root[data-theme="dark"] .scheduler-course-block {
+  background-color: hsl(var(--scheduler-course-hue) 52% 27%);
+  color: hsl(var(--scheduler-course-hue) 88% 90%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .scheduler-course-block {
+    background-color: hsl(var(--scheduler-course-hue) 52% 27%);
+    color: hsl(var(--scheduler-course-hue) 88% 90%);
+  }
+}

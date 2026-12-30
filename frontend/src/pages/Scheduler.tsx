@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
 type SchedulerOptions = {
   data_files: Record<string, Record<string, string[]>>;
@@ -42,6 +42,23 @@ function getDefaultGroupableCourses(courseKeys: string[]): string[] {
   return courseKeys.filter((course) => /(?:T|TUT|TUTORIAL)$/i.test(course));
 }
 
+function getCourseHues(courseKeys: string[]): Record<string, number> {
+  return Object.fromEntries(
+    [...new Set(courseKeys)]
+      .sort()
+      .map((course, index) => [course, (index * 137.508) % 360]),
+  );
+}
+
+function getCourseStyle(
+  course: string,
+  courseHues: Record<string, number>,
+): CSSProperties {
+  return {
+    "--scheduler-course-hue": `${courseHues[course] ?? 0}deg`,
+  } as CSSProperties;
+}
+
 type FocusedSections = Record<string, string>;
 type FocusChange = (
   groupIndex: number,
@@ -56,11 +73,13 @@ const EMPTY_SECTION = "__empty_section__";
 function ScheduleGroupCard({
   group,
   groupableCourses,
+  courseHues,
   focusedSections,
   onFocusChange,
 }: {
   group: ScheduleGroup;
   groupableCourses: string[];
+  courseHues: Record<string, number>;
   focusedSections: FocusedSections;
   onFocusChange: FocusChange;
 }) {
@@ -147,7 +166,8 @@ function ScheduleGroupCard({
             return (
               <span
                 key={course}
-                className={`border-input-border bg-surface-1 rounded-md border px-2 py-1 text-xs ${
+                style={getCourseStyle(course, courseHues)}
+                className={`scheduler-course-block border-input-border rounded-md border px-2 py-1 text-xs ${
                   isFocused ? "border-primary ring-1 ring-primary" : ""
                 }`}
               >
@@ -278,7 +298,8 @@ function ScheduleGroupCard({
                               onClick={() =>
                                 onFocusChange(group.index, course, null)
                               }
-                              className="rounded border-2 border-primary bg-badge-bg px-1 py-1 text-left font-semibold text-badge-text hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                              style={getCourseStyle(course, courseHues)}
+                              className="scheduler-course-block rounded border-2 border-primary px-1 py-1 text-center font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                             >
                               {course}
                               <span className="ml-1 text-[0.6rem]">
@@ -289,7 +310,8 @@ function ScheduleGroupCard({
                             <span
                               key={course}
                               title={course}
-                              className="rounded bg-badge-bg px-1 py-1 font-semibold text-badge-text"
+                              style={getCourseStyle(course, courseHues)}
+                              className="scheduler-course-block rounded px-1 py-1 font-semibold"
                             >
                               {course}
                             </span>
@@ -304,7 +326,8 @@ function ScheduleGroupCard({
                             onClick={() =>
                               onFocusChange(group.index, course, section)
                             }
-                            className="border-input-border bg-badge-bg text-badge-text rounded border border-dashed px-1 py-1 opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                            style={getCourseStyle(course, courseHues)}
+                            className="scheduler-course-block border-input-border rounded border border-dashed px-1 py-1 opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                           >
                             <span className="block font-semibold">{course}</span>
                             <span className="block break-all text-[0.6rem]">
@@ -348,6 +371,7 @@ export default function Scheduler() {
   const [error, setError] = useState("");
   const [isBuilding, setIsBuilding] = useState(false);
   const courseKeys = parseCourseKeys(queryText) ?? [];
+  const courseHues = getCourseHues(courseKeys);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -673,6 +697,7 @@ export default function Scheduler() {
                       key={group.index}
                       group={group}
                       groupableCourses={result.groupable_courses}
+                      courseHues={courseHues}
                       focusedSections={focusedSections[group.index] ?? {}}
                       onFocusChange={updateFocusedSection}
                     />
