@@ -42,14 +42,281 @@ function getDefaultGroupableCourses(courseKeys: string[]): string[] {
   return courseKeys.filter((course) => /(?:T|TUT|TUTORIAL)$/i.test(course));
 }
 
-function getVariantLabel(
-  variant: ScheduleResult,
-  groupableCourses: string[],
-): string {
-  const assignments = variant.assignment
-    .filter(({ course }) => groupableCourses.includes(course))
-    .map(({ course, section }) => `${course} ${section || "(no meeting)"}`);
-  return assignments.length > 0 ? assignments.join(", ") : "Same sections";
+type FocusedSections = Record<string, string>;
+type FocusChange = (
+  groupIndex: number,
+  course: string,
+  section: string | null,
+) => void;
+type GhostChoice = { course: string; section: string };
+
+const ANY_SECTION = "__any_section__";
+const EMPTY_SECTION = "__empty_section__";
+
+function ScheduleGroupCard({
+  group,
+  groupableCourses,
+  focusedSections,
+  onFocusChange,
+}: {
+  group: ScheduleGroup;
+  groupableCourses: string[];
+  focusedSections: FocusedSections;
+  onFocusChange: FocusChange;
+}) {
+  const matchingVariants = group.variants.filter((variant) =>
+    Object.entries(focusedSections).every(([course, section]) =>
+      variant.assignment.some(
+        (assignment) =>
+          assignment.course === course && assignment.section === section,
+      ),
+    ),
+  );
+  const representative = matchingVariants[0] ?? group.variants[0];
+  const choicesByCourse = new Map<string, Set<string>>();
+
+  matchingVariants.forEach((variant) => {
+    variant.assignment.forEach(({ course, section }) => {
+      if (groupableCourses.includes(course)) {
+        const choices = choicesByCourse.get(course) ?? new Set<string>();
+        choices.add(section);
+        choicesByCourse.set(course, choices);
+      }
+    });
+  });
+
+  const varyingCourses = groupableCourses.filter(
+    (course) => (choicesByCourse.get(course)?.size ?? 0) > 1,
+  );
+  const resolvedAssignments = groupableCourses
+    .filter((course) => !varyingCourses.includes(course))
+    .flatMap((course) => {
+      const section = representative.assignment.find(
+        (assignment) => assignment.course === course,
+      )?.section;
+      return section === undefined ? [] : [{ course, section }];
+    });
+  const fixedAssignments = [
+    ...group.common_assignment,
+    ...resolvedAssignments,
+  ];
+
+  const ghostBlocks = new Map<string, Map<string, GhostChoice>>();
+  matchingVariants.forEach((variant) => {
+    const sections = new Map(
+      variant.assignment.map(({ course, section }) => [course, section]),
+    );
+    variant.rows.forEach((row, rowIndex) => {
+      row.cells.forEach((courses, dayIndex) => {
+        courses.forEach((course) => {
+          if (!varyingCourses.includes(course)) {
+            return;
+          }
+          const section = sections.get(course);
+          if (section === undefined) {
+            return;
+          }
+
+          const cellKey = `${rowIndex}-${dayIndex}`;
+          const choices = ghostBlocks.get(cellKey) ?? new Map<string, GhostChoice>();
+          choices.set(JSON.stringify([course, section]), { course, section });
+          ghostBlocks.set(cellKey, choices);
+        });
+      });
+    });
+  });
+
+  return (
+    <article className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border">
+      <div className="border-border-panel flex flex-col gap-3 border-b p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Schedule group {group.index}</h2>
+          <span className="text-text-muted text-sm">
+            {matchingVariants.length} matching schedule
+            {matchingVariants.length === 1 ? "" : "s"}
+          </span>
+          {representative.scores.length > 0 && (
+            <p className="text-text-muted text-sm">
+              Best-ranked score: {representative.scores.join(" / ")}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {fixedAssignments.map(({ course, section }) => {
+            const isFocused = Object.hasOwn(focusedSections, course);
+            return (
+              <span
+                key={course}
+                className={`border-input-border bg-surface-1 rounded-md border px-2 py-1 text-xs ${
+                  isFocused ? "border-primary ring-1 ring-primary" : ""
+                }`}
+              >
+                <strong>{course}</strong> {section || "(no meeting)"}
+                {isFocused && (
+                  <span className="text-primary ml-1 font-semibold">
+                    Focused
+                  </span>
+                )}
+              </span>
+            );
+          })}
+          {fixedAssignments.length === 0 && (
+            <span className="text-text-muted text-xs">
+              No fixed course sections in this group
+            </span>
+          )}
+        </div>
+        {varyingCourses.length > 0 && (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              {varyingCourses.map((course) => {
+                const currentSection = focusedSections[course];
+                const selectValue =
+                  currentSection === undefined
+                    ? ANY_SECTION
+                    : currentSection || EMPTY_SECTION;
+                return (
+                  <label
+                    key={course}
+                    className="text-text-muted flex items-center gap-2 text-xs"
+                  >
+                    Focus {course}
+                    <select
+                      aria-label={`Focus ${course}`}
+                      value={selectValue}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        onFocusChange(
+                          group.index,
+                          course,
+                          value === ANY_SECTION
+                            ? null
+                            : value === EMPTY_SECTION
+                              ? ""
+                              : value,
+                        );
+                      }}
+                      className="bg-input-bg border-input-border text-text-body max-w-56 rounded-md border px-2 py-1.5"
+                    >
+                      <option value={ANY_SECTION}>Any section</option>
+                      {[...(choicesByCourse.get(course) ?? [])].map(
+                        (section) => (
+                          <option
+                            key={section || EMPTY_SECTION}
+                            value={section || EMPTY_SECTION}
+                          >
+                            {section || "(no meeting)"}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                );
+              })}
+              {Object.keys(focusedSections).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onFocusChange(group.index, "", null)}
+                  className="text-link hover:text-link-hover text-xs underline"
+                >
+                  Clear focus
+                </button>
+              )}
+            </div>
+            <p className="text-text-muted text-xs">
+              Faint timetable blocks are alternatives. Click one to focus that
+              section; other components remain open.
+            </p>
+          </>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
+          <thead className="bg-surface-1 text-text-secondary">
+            <tr>
+              <th className="w-16 px-2 py-3">Time</th>
+              {representative.days.map((day) => (
+                <th key={day} className="px-2 py-3">
+                  {day}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {representative.rows.map((row, rowIndex) => (
+              <tr key={row.hour}>
+                <th className="border-border-panel text-text-muted border-t px-2 py-2 font-medium">
+                  {row.hour}
+                </th>
+                {row.cells.map((courses, dayIndex) => {
+                  const fixedCourses = courses.filter(
+                    (course) => !varyingCourses.includes(course),
+                  );
+                  const ghosts = [
+                    ...(ghostBlocks.get(`${rowIndex}-${dayIndex}`)?.values() ??
+                      []),
+                  ];
+
+                  return (
+                    <td
+                      key={representative.days[dayIndex]}
+                      className="border-border-panel border-t px-1 py-1 align-top"
+                    >
+                      <div className="flex min-h-7 flex-col gap-1">
+                        {fixedCourses.map((course) => {
+                          const isFocused = Object.hasOwn(
+                            focusedSections,
+                            course,
+                          );
+                          return (
+                            <span
+                              key={course}
+                              title={
+                                isFocused ? `${course} is focused` : course
+                              }
+                              className={`rounded px-1 py-1 font-semibold ${
+                                isFocused
+                                  ? "border-2 border-primary bg-badge-bg text-badge-text"
+                                  : "bg-badge-bg text-badge-text"
+                              }`}
+                            >
+                              {course}
+                              {isFocused && (
+                                <span className="ml-1 text-[0.6rem]">
+                                  Focused
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                        {ghosts.map(({ course, section }) => (
+                          <button
+                            key={JSON.stringify([course, section])}
+                            type="button"
+                            title={`Focus ${course} on ${section || "no meeting"}`}
+                            aria-label={`Focus ${course} on ${section || "no meeting"}`}
+                            onClick={() =>
+                              onFocusChange(group.index, course, section)
+                            }
+                            className="border-input-border bg-badge-bg text-badge-text rounded border border-dashed px-1 py-1 opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                          >
+                            <span className="block font-semibold">{course}</span>
+                            <span className="block break-all text-[0.6rem]">
+                              {section || "(no meeting)"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  );
 }
 
 async function responseError(response: Response): Promise<string> {
@@ -69,8 +336,8 @@ export default function Scheduler() {
   const [selectedPostprocess, setSelectedPostprocess] = useState<string[]>([]);
   const [limit, setLimit] = useState("24");
   const [result, setResult] = useState<SolveResponse | null>(null);
-  const [selectedVariants, setSelectedVariants] = useState<
-    Record<number, number>
+  const [focusedSections, setFocusedSections] = useState<
+    Record<number, FocusedSections>
   >({});
   const [error, setError] = useState("");
   const [isBuilding, setIsBuilding] = useState(false);
@@ -116,7 +383,7 @@ export default function Scheduler() {
     event.preventDefault();
     setError("");
     setResult(null);
-    setSelectedVariants({});
+    setFocusedSections({});
 
     let query: unknown;
     try {
@@ -156,6 +423,7 @@ export default function Scheduler() {
   const chooseDataFile = (filename: string) => {
     setSelectedFile(filename);
     setResult(null);
+    setFocusedSections({});
     if (options) {
       const query = options.data_files[filename];
       setQueryText(JSON.stringify(query, null, 2));
@@ -166,7 +434,7 @@ export default function Scheduler() {
   const updateQueryText = (value: string) => {
     setQueryText(value);
     setResult(null);
-    setSelectedVariants({});
+    setFocusedSections({});
     const nextKeys = parseCourseKeys(value);
     if (nextKeys) {
       setGroupableCourses((selected) => {
@@ -177,6 +445,33 @@ export default function Scheduler() {
         return [...retained, ...defaults];
       });
     }
+  };
+
+  const updateFocusedSection = (
+    groupIndex: number,
+    course: string,
+    section: string | null,
+  ) => {
+    setFocusedSections((current) => {
+      const next = { ...current };
+      if (!course) {
+        delete next[groupIndex];
+        return next;
+      }
+
+      const groupFocus = { ...(next[groupIndex] ?? {}) };
+      if (section === null) {
+        delete groupFocus[course];
+      } else {
+        groupFocus[course] = section;
+      }
+      if (Object.keys(groupFocus).length === 0) {
+        delete next[groupIndex];
+      } else {
+        next[groupIndex] = groupFocus;
+      }
+      return next;
+    });
   };
 
   return (
@@ -260,7 +555,7 @@ export default function Scheduler() {
                         onChange={(event) => {
                           const checked = event.currentTarget.checked;
                           setResult(null);
-                          setSelectedVariants({});
+                          setFocusedSections({});
                           setGroupableCourses((selected) =>
                             checked
                               ? [...selected, course]
@@ -294,6 +589,7 @@ export default function Scheduler() {
                     onChange={(event) => {
                       const checked = event.currentTarget.checked;
                       setResult(null);
+                      setFocusedSections({});
                       setSelectedPostprocess((selected) =>
                         checked
                           ? [...selected, name]
@@ -318,7 +614,11 @@ export default function Scheduler() {
                   min="1"
                   max="100"
                   value={limit}
-                  onChange={(event) => setLimit(event.currentTarget.value)}
+                  onChange={(event) => {
+                    setLimit(event.currentTarget.value);
+                    setResult(null);
+                    setFocusedSections({});
+                  }}
                   className="bg-input-bg border-input-border text-text-body mt-1 block w-28 rounded-md border px-3 py-2"
                 />
               </label>
@@ -362,132 +662,15 @@ export default function Scheduler() {
                     No conflict-free schedules match these course sections.
                   </div>
                 ) : (
-                  result.groups.map((group) => {
-                    const selectedVariantIndex =
-                      selectedVariants[group.index] ?? 0;
-                    const selectedVariant =
-                      group.variants[selectedVariantIndex] ?? group.variants[0];
-                    const variantCourses = result.groupable_courses;
-
-                    return (
-                    <article
+                  result.groups.map((group) => (
+                    <ScheduleGroupCard
                       key={group.index}
-                      className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border"
-                    >
-                      <div className="border-border-panel flex flex-col gap-3 border-b p-4">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <h2 className="font-semibold">
-                            Schedule group {group.index}
-                          </h2>
-                          {group.variants.length > 1 && (
-                            <label className="text-text-muted flex items-center gap-2 text-sm">
-                              Variant
-                              <select
-                                value={selectedVariantIndex}
-                                onChange={(event) => {
-                                  const variantIndex = Number(
-                                    event.currentTarget.value,
-                                  );
-                                  setSelectedVariants((selected) => ({
-                                    ...selected,
-                                    [group.index]: variantIndex,
-                                  }));
-                                }}
-                                className="bg-input-bg border-input-border text-text-body max-w-72 rounded-md border px-2 py-1"
-                              >
-                                {group.variants.map((variant, index) => (
-                                  <option key={index} value={index}>
-                                    {index + 1}.{" "}
-                                    {getVariantLabel(variant, variantCourses)}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                          {selectedVariant.scores.length > 0 && (
-                            <p className="text-text-muted text-sm">
-                              Scores: {selectedVariant.scores.join(" / ")}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {group.common_assignment.map(
-                            ({ course, section }) => (
-                            <span
-                              key={course}
-                              className="border-input-border bg-surface-1 rounded-md border px-2 py-1 text-xs"
-                            >
-                              <strong>{course}</strong> {section}
-                            </span>
-                            ),
-                          )}
-                          {group.common_assignment.length === 0 && (
-                            <span className="text-text-muted text-xs">
-                              No fixed course sections in this group
-                            </span>
-                          )}
-                        </div>
-                        {variantCourses.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-text-muted text-xs">
-                              Grouped choices:
-                            </span>
-                            {selectedVariant.assignment
-                              .filter(({ course }) =>
-                                variantCourses.includes(course),
-                              )
-                              .map(({ course, section }) => (
-                                <span
-                                  key={course}
-                                  className="border-input-border rounded-md border px-2 py-1 text-xs"
-                                >
-                                  <strong>{course}</strong>{" "}
-                                  {section || "(no meeting)"}
-                                </span>
-                              ))}
-                            {group.variants.length > 1 && (
-                              <span className="text-text-muted text-xs">
-                                {selectedVariantIndex + 1} of{" "}
-                                {group.variants.length} variants
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
-                          <thead className="bg-surface-1 text-text-secondary">
-                            <tr>
-                              <th className="w-16 px-2 py-3">Time</th>
-                              {selectedVariant.days.map((day) => (
-                                <th key={day} className="px-2 py-3">
-                                  {day}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {selectedVariant.rows.map((row) => (
-                              <tr key={row.hour}>
-                                <th className="border-border-panel text-text-muted border-t px-2 py-2 font-medium">
-                                  {row.hour}
-                                </th>
-                                {row.cells.map((courses, dayIndex) => (
-                                  <td
-                                    key={selectedVariant.days[dayIndex]}
-                                    className={`border-border-panel border-t px-2 py-2 ${courses.length ? "bg-badge-bg text-badge-text font-semibold" : ""}`}
-                                  >
-                                    {courses.join(", ")}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </article>
-                    );
-                  })
+                      group={group}
+                      groupableCourses={result.groupable_courses}
+                      focusedSections={focusedSections[group.index] ?? {}}
+                      onFocusChange={updateFocusedSection}
+                    />
+                  ))
                 )}
               </>
             ) : (
