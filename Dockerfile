@@ -31,6 +31,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY data ./data
 COPY core ./core
 COPY server ./server
+COPY schedule_builder ./schedule_builder
 COPY __init__.py ./__init__.py
 COPY __main__.py ./__main__.py
 COPY deploy_configs ./deploy_configs

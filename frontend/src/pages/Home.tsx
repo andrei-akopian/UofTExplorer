@@ -98,6 +98,24 @@ export default function Home() {
               </Link>
             </div>
           </div>
+
+          <div className="border-border-panel bg-panel-bg shadow-card flex flex-1 flex-col rounded-2xl border p-5 sm:p-8">
+            <h2 className="mb-2 text-xl">
+              <strong>Scheduler</strong>
+            </h2>
+            <div>
+              Build conflict-free weekly schedules from course section times
+              and prioritize the breaks that matter to you.
+            </div>
+            <div className="mt-10">
+              <Link
+                to="/scheduler"
+                className="from-btn-gradient-from to-btn-gradient-to cursor-pointer rounded-[0.8rem] border-0 bg-linear-to-br px-4 py-[0.8rem] text-[0.95rem] text-white! no-underline hover:brightness-105"
+              >
+                Build a Schedule
+              </Link>
+            </div>
+          </div>
         </div>
 
         <p className="mt-8 text-center text-sm italic lg:mt-10">

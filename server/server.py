@@ -32,6 +32,8 @@ from core.algorithms import (
     traversers,
 )
 from core.deconstructor import deconstruct_course_graph
+from schedule_builder.service import get_options as get_scheduler_options
+from schedule_builder.service import solve_schedule
 
 app = Flask(__name__, static_folder="../frontend/dist")
 
@@ -380,6 +382,37 @@ def get_stats() -> ResponseReturnValue:
     except Exception as e:
         app.logger.warning(e)
         return jsonify({"error": "Internal error"}), 500
+
+
+@app.route("/api/scheduler/options", methods=["GET"])
+def scheduler_options() -> ResponseReturnValue:
+    """Return sample course data and available schedule ranking options."""
+    try:
+        return jsonify(get_scheduler_options()), 200
+    except Exception as e:
+        app.logger.exception("Failed to load scheduler options")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/scheduler/solve", methods=["POST"])
+def scheduler_solve() -> ResponseReturnValue:
+    """Build conflict-free schedules for the supplied course sections."""
+    request_data = request.get_json(silent=True)
+    if not isinstance(request_data, dict):
+        return jsonify({"error": "Request body must be a JSON object."}), 400
+
+    try:
+        result = solve_schedule(
+            request_data.get("query"),
+            request_data.get("postprocess", []),
+            request_data.get("limit", 24),
+        )
+        return jsonify(result), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        app.logger.exception("Failed to build schedules")
+        return jsonify({"error": str(e)}), 500
 
 
 def find_port() -> int:

@@ -1,7 +1,7 @@
 # Scheduler
 
-This package migrates the schedule-builder project into UofTExplorer while
-keeping its Flask GUI and interactive CLI available as standalone tools.
+This package powers the Scheduler in UofTExplorer and keeps the original Flask
+GUI and interactive CLI available as standalone tools.
 
 From the repository root, start the GUI with:
 

@@ -32,6 +32,7 @@ zip: clear_zip frontend
 	cp -r data zip_build/data
 	cp -r core zip_build/core
 	cp -r server zip_build/server
+	cp -r schedule_builder zip_build/schedule_builder
 	mkdir zip_build/frontend
 	cp -r frontend/dist zip_build/frontend/dist
 	cp __main__.py zip_build/__main__.py

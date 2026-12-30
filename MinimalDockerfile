@@ -18,6 +18,7 @@ RUN pip install -r requirements.txt
 # everything else
 COPY data ./data
 COPY core ./core
+COPY schedule_builder ./schedule_builder
 RUN mkdir frontend
 COPY frontend/dist /usr/share/nginx/html
 COPY server ./server

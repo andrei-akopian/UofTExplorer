@@ -47,13 +47,17 @@ cd frontend
 npm run dev
 ```
 
-To run the standalone Scheduler GUI from the repository root, use:
+If the backend prints a URL on a port other than `5000`, set
+`VITE_API_PROXY_TARGET` to that URL before starting Vite.
+
+Open `/scheduler` in UofTExplorer to use the Scheduler. The standalone Flask
+GUI is also available from the repository root:
 
 ```bash
 python -m schedule_builder.app
 ```
 
-To run the interactive CLI instead:
+The interactive CLI can be started with:
 
 ```bash
 python -m schedule_builder

@@ -8,6 +8,7 @@ const links = [
   { label: "3D Graph", href: "/graph/3d" },
   { label: "Path Explorer", href: "/path-explorer" },
   { label: "Global Statistics", href: "/global-stats" },
+  { label: "Scheduler", href: "/scheduler" },
 ];
 
 const navLink = (active: boolean) =>
