@@ -47,4 +47,16 @@ cd frontend
 npm run dev
 ```
 
+To run the standalone Scheduler GUI from the repository root, use:
+
+```bash
+python -m schedule_builder.app
+```
+
+To run the interactive CLI instead:
+
+```bash
+python -m schedule_builder
+```
+
 For deployment see [Deploy](./deploy.md).

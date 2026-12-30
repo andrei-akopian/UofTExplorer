@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schedule Builder</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Course planning</p>
+        <h1>Schedule Builder</h1>
+      </div>
+      <span class="status">{{ schedules|length }} shown</span>
+    </header>
+
+    <section class="workspace">
+      <aside class="controls">
+        <form method="post" action="/solve">
+          <fieldset>
+            <legend>Course data</legend>
+            <label class="radio-row">
+              <input type="radio" name="query_source" value="file" checked>
+              Use a data file
+            </label>
+            <select name="data_file" aria-label="Data file">
+              {% for file in data_files %}
+              <option value="{{ file }}" {% if file == selected_file %}selected{% endif %}>{{ file }}</option>
+              {% endfor %}
+            </select>
+
+            <label class="radio-row">
+              <input type="radio" name="query_source" value="json">
+              Edit JSON
+            </label>
+            <textarea name="query_json" rows="18" spellcheck="false" aria-label="Course JSON">{{ query_text }}</textarea>
+          </fieldset>
+
+          <fieldset>
+            <legend>Post-processing</legend>
+            {% for item in postprocess %}
+            <label class="check-row">
+              <input type="checkbox" name="postprocess" value="{{ item.name }}">
+              {{ item.label }}
+            </label>
+            {% endfor %}
+          </fieldset>
+
+          <div class="actions">
+            <label>
+              Results
+              <input class="limit-input" type="number" name="limit" value="24" min="1" max="100">
+            </label>
+            <button type="submit">Build schedules</button>
+          </div>
+        </form>
+      </aside>
+
+      <section class="results">
+        {% if error %}
+        <div class="error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        {% if schedules %}
+        {% for schedule in schedules %}
+        <article class="schedule-card">
+          <div class="schedule-head">
+            <div>
+              <span class="result-number">Option {{ schedule.index }}</span>
+              {% if schedule.scores %}
+              <span class="score">Scores: {{ schedule.scores|join(" / ") }}</span>
+              {% endif %}
+            </div>
+            <div class="assignment">
+              {% for course, section in schedule.assignment %}
+              <span><b>{{ course }}</b> {{ section.name }}</span>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="grid-wrap">
+            <table class="schedule-grid">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  {% for day in schedule.days %}<th>{{ day }}</th>{% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in schedule.rows %}
+                <tr>
+                  <th>{{ row.hour }}</th>
+                  {% for courses in row.cells %}
+                  <td>{% if courses %}{{ courses|join(", ") }}{% endif %}</td>
+                  {% endfor %}
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </article>
+        {% endfor %}
+        {% elif not error %}
+        <div class="empty-state">
+          <h2>Ready to build</h2>
+          <p>Choose a data file and build the available schedules.</p>
+        </div>
+        {% endif %}
+      </section>
+    </section>
+  </main>
+</body>
+</html>

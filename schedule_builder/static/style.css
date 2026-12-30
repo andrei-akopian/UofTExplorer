@@ -1,0 +1,214 @@
+:root {
+  --ink: #1d2521;
+  --muted: #68726c;
+  --line: #dce3de;
+  --paper: #fbfcfa;
+  --panel: #f2f5f1;
+  --green: #2f6751;
+  --green-dark: #244d3d;
+  --gold: #d5a83a;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background:
+    linear-gradient(135deg, rgba(47, 103, 81, 0.055) 0 1px, transparent 1px 14px),
+    var(--paper);
+  font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+}
+
+.app-shell { min-height: 100vh; }
+
+.topbar {
+  height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(251, 252, 250, 0.96);
+}
+
+.eyebrow {
+  margin: 0 0 2px;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+h1 { margin: 0; font-size: 25px; letter-spacing: 0; }
+.status { color: var(--muted); font-size: 13px; }
+
+.workspace {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: calc(100vh - 82px);
+}
+
+.controls {
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  padding: 20px;
+}
+
+fieldset {
+  margin: 0 0 18px;
+  padding: 0 0 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+legend {
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.radio-row, .check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+}
+
+select, textarea, .limit-input {
+  width: 100%;
+  border: 1px solid #bdc7c0;
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font: 13px/1.4 Consolas, monospace;
+}
+
+select { height: 38px; padding: 0 9px; margin-bottom: 10px; }
+textarea { resize: vertical; padding: 9px; }
+.limit-input { width: 72px; height: 36px; padding: 5px 8px; }
+
+.actions {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.actions label { color: var(--muted); font-size: 12px; }
+.actions label input { display: block; margin-top: 5px; }
+
+button {
+  height: 38px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 14px;
+  background: var(--green);
+  color: white;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button:hover { background: var(--green-dark); }
+
+.results {
+  min-width: 0;
+  padding: 22px;
+  background: rgba(255, 255, 255, 0.54);
+}
+
+.schedule-card {
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: white;
+}
+
+.schedule-head {
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-number { display: block; font-size: 15px; font-weight: 800; }
+.score { color: var(--muted); font-size: 12px; }
+.assignment {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.assignment span {
+  padding: 5px 7px;
+  border: 1px solid #cdd8d1;
+  border-radius: 5px;
+  font-size: 11px;
+  background: #f7f9f7;
+}
+
+.grid-wrap { overflow-x: auto; }
+.schedule-grid {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.schedule-grid th, .schedule-grid td {
+  height: 34px;
+  border-right: 1px solid #edf0ed;
+  border-bottom: 1px solid #edf0ed;
+  text-align: center;
+  font-size: 11px;
+}
+.schedule-grid th:first-child { width: 64px; }
+.schedule-grid thead th {
+  height: 38px;
+  background: #f3f6f3;
+  color: #465149;
+  font-size: 11px;
+}
+.schedule-grid tbody th { color: var(--muted); background: #fafbfa; }
+.schedule-grid td:not(:empty) {
+  background: #edf5f0;
+  color: var(--green-dark);
+  font-weight: 800;
+  border-right-color: #d4dfd8;
+}
+
+.error {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #ddaaa1;
+  border-radius: 6px;
+  background: #fff5f3;
+  color: #8a2e22;
+}
+
+.empty-state {
+  min-height: 380px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--muted);
+}
+.empty-state h2 { color: var(--ink); margin-bottom: 6px; }
+.empty-state p { margin: 0; }
+
+@media (max-width: 850px) {
+  .topbar { height: 74px; padding: 12px 16px; }
+  .workspace { grid-template-columns: 1fr; }
+  .controls { border-right: 0; border-bottom: 1px solid var(--line); }
+  .results { padding: 12px; }
+  .schedule-head { align-items: flex-start; flex-direction: column; }
+  .assignment { justify-content: flex-start; }
+}
