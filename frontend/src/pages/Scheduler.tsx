@@ -636,6 +636,10 @@ type FocusChange = (
   course: string,
   section: string | null,
 ) => void;
+type FocusVariantChange = (
+  groupIndex: number,
+  sections: FocusedSections,
+) => void;
 type GhostChoice = { course: string; section: string };
 
 const ANY_SECTION = "__any_section__";
@@ -965,22 +969,35 @@ function VariantInspectionDialog({
   variants,
   courseHues,
   courseLabels,
+  sectionCells,
+  slotMinutes,
+  groupableCourses,
+  focusedVariantIndex,
   rankingRules,
   metrics,
   liveRanked,
+  onFocusVariant,
   onClose,
 }: {
   groupIndex: number;
   variants: ScheduleResult[];
   courseHues: Record<string, number>;
   courseLabels: Record<string, string>;
+  sectionCells: SectionCells;
+  slotMinutes: number;
+  groupableCourses: string[];
+  focusedVariantIndex: number | null;
   rankingRules: EffectRule[];
   metrics: EffectMetric[];
   liveRanked: boolean;
+  onFocusVariant: (variant: ScheduleResult) => void;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState(0);
+  const [previewVariant, setPreviewVariant] = useState<ScheduleResult | null>(
+    null,
+  );
   const pageSize = 25;
   const metricById = new Map(metrics.map((metric) => [metric.id, metric]));
   const orderedVariants =
@@ -1016,8 +1033,8 @@ function VariantInspectionDialog({
               Possibilities for schedule option {groupIndex}
             </h2>
             <p className="text-text-muted mt-1 text-sm">
-              {variants.length} possibilities match the current section choices
-              and live filters.
+              {variants.length} possibilities are shown; current live filters
+              apply, but section choices do not hide alternatives here.
             </p>
           </div>
           <button
@@ -1054,6 +1071,9 @@ function VariantInspectionDialog({
                 </th>
                 <th className="border-border-panel sticky top-0 border-b px-3 py-2">
                   Sections
+                </th>
+                <th className="border-border-panel sticky top-0 border-b px-3 py-2">
+                  Actions
                 </th>
                 {rankingRules.map((rule, ruleIndex) => {
                   const metric = metricById.get(rule.metric);
@@ -1114,6 +1134,29 @@ function VariantInspectionDialog({
                       ))}
                     </div>
                   </td>
+                  <td className="border-border-panel border-b px-3 py-2">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVariant(variant)}
+                        className="text-link hover:text-link-hover rounded text-xs underline"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        type="button"
+                        disabled={groupableCourses.length === 0}
+                        aria-pressed={focusedVariantIndex === variant.index}
+                        aria-label={`Focus schedule possibility ${variant.index}`}
+                        onClick={() => onFocusVariant(variant)}
+                        className="text-link hover:text-link-hover rounded text-xs font-medium underline disabled:opacity-50"
+                      >
+                        {focusedVariantIndex === variant.index
+                          ? "Focused"
+                          : "Focus"}
+                      </button>
+                    </div>
+                  </td>
                   {rankingRules.map((rule, ruleIndex) => {
                     const score = variant.scores[ruleIndex];
                     const metricValue =
@@ -1168,6 +1211,137 @@ function VariantInspectionDialog({
           </div>
         </footer>
       </div>
+      {previewVariant && (
+        <ScheduleVariantPreviewDialog
+          variant={previewVariant}
+          courseHues={courseHues}
+          courseLabels={courseLabels}
+          sectionCells={sectionCells}
+          slotMinutes={slotMinutes}
+          onClose={() => setPreviewVariant(null)}
+        />
+      )}
+    </dialog>
+  );
+}
+
+function ScheduleVariantPreviewDialog({
+  variant,
+  courseHues,
+  courseLabels,
+  sectionCells,
+  slotMinutes,
+  onClose,
+}: {
+  variant: ScheduleResult;
+  courseHues: Record<string, number>;
+  courseLabels: Record<string, string>;
+  sectionCells: SectionCells;
+  slotMinutes: number;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const rows = getScheduleRows([variant], variant, sectionCells, slotMinutes);
+  const rowHeight = slotMinutes === 60 ? 22 : 12;
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          dialogRef.current?.close();
+        }
+      }}
+      className="bg-panel-bg text-text-body border-border-panel max-h-[85dvh] w-[min(96vw,64rem)] max-w-none overflow-hidden rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <header className="border-border-panel flex items-start justify-between gap-4 border-b p-4">
+          <div>
+            <h2 className="font-semibold">Schedule possibility {variant.index}</h2>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {variant.assignment.map(({ course, section }) => (
+                <span
+                  key={course}
+                  style={getCourseStyle(course, courseHues)}
+                  className="scheduler-course-block rounded px-1.5 py-0.5 text-xs"
+                >
+                  <strong>{courseLabels[course] ?? course}</strong>{" "}
+                  {section || "(no meeting)"}
+                </span>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            className="border-input-border rounded border px-2 py-1 text-sm hover:bg-surface-1"
+          >
+            Close preview
+          </button>
+        </header>
+        <div className="overflow-auto p-4">
+          <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
+            <thead className="bg-surface-1 text-text-secondary">
+              <tr>
+                <th className="w-16 px-2 py-2">Time</th>
+                {DAYS.map((day) => (
+                  <th key={day} className="px-2 py-2">
+                    {day}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.slot} style={{ height: rowHeight }}>
+                  <th
+                    className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
+                      row.hourTick ? "border-t" : ""
+                    }`}
+                  >
+                    {row.hourTick ? row.time : ""}
+                  </th>
+                  {row.cells.map((courses, dayIndex) => (
+                    <td
+                      key={DAYS[dayIndex]}
+                      className={`border-border-panel px-1 py-0 align-top ${
+                        row.hourTick ? "border-t" : ""
+                      }`}
+                    >
+                      <div
+                        className="flex flex-col gap-0"
+                        style={{ height: rowHeight }}
+                      >
+                        {courses.map((course) => {
+                          const isStart = row.starts[dayIndex].includes(course);
+                          const isEnd = row.ends[dayIndex].includes(course);
+                          return (
+                            <span
+                              key={course}
+                              style={getCourseStyle(course, courseHues)}
+                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.6rem] leading-none font-semibold ${
+                                isStart ? "rounded-t" : ""
+                              } ${isEnd ? "rounded-b" : ""}`}
+                              title={courseLabels[course] ?? course}
+                            >
+                              {isStart ? courseLabels[course] ?? course : null}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </dialog>
   );
 }
@@ -1183,6 +1357,7 @@ function ScheduleGroupCard({
   liveRanked,
   focusedSections,
   onFocusChange,
+  onFocusVariant,
   slotMinutes,
 }: {
   group: ScheduleGroup;
@@ -1195,6 +1370,7 @@ function ScheduleGroupCard({
   liveRanked: boolean;
   focusedSections: FocusedSections;
   onFocusChange: FocusChange;
+  onFocusVariant: FocusVariantChange;
   slotMinutes: number;
 }) {
   const [inspectOpen, setInspectOpen] = useState(false);
@@ -1206,6 +1382,10 @@ function ScheduleGroupCard({
       ),
     ),
   );
+  const focusedVariantIndex =
+    Object.keys(focusedSections).length > 0 && matchingVariants.length === 1
+      ? matchingVariants[0].index
+      : null;
   const representative = matchingVariants[0] ?? group.variants[0];
   const visibleVariants =
     matchingVariants.length > 0 ? matchingVariants : [representative];
@@ -1298,6 +1478,14 @@ function ScheduleGroupCard({
         : baseRowHeight,
     );
   });
+  const focusVariant = (variant: ScheduleResult) => {
+    const sections = Object.fromEntries(
+      variant.assignment
+        .filter(({ course }) => groupableCourses.includes(course))
+        .map(({ course, section }) => [course, section]),
+    );
+    onFocusVariant(group.index, sections);
+  };
 
   return (
     <article className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border">
@@ -1628,12 +1816,17 @@ function ScheduleGroupCard({
       {inspectOpen && (
         <VariantInspectionDialog
           groupIndex={group.index}
-          variants={matchingVariants}
+          variants={group.variants}
           courseHues={courseHues}
           courseLabels={courseLabels}
+          sectionCells={sectionCells}
+          slotMinutes={slotMinutes}
+          groupableCourses={groupableCourses}
+          focusedVariantIndex={focusedVariantIndex}
           rankingRules={rankingRules}
           metrics={effectMetrics}
           liveRanked={liveRanked}
+          onFocusVariant={focusVariant}
           onClose={() => setInspectOpen(false)}
         />
       )}
@@ -2094,6 +2287,20 @@ export default function Scheduler() {
         delete next[groupIndex];
       } else {
         next[groupIndex] = groupFocus;
+      }
+      return next;
+    });
+  };
+  const focusScheduleVariant = (
+    groupIndex: number,
+    sections: FocusedSections,
+  ) => {
+    setFocusedSections((current) => {
+      const next = { ...current };
+      if (Object.keys(sections).length === 0) {
+        delete next[groupIndex];
+      } else {
+        next[groupIndex] = sections;
       }
       return next;
     });
@@ -2726,6 +2933,7 @@ export default function Scheduler() {
                       )}
                       focusedSections={focusedSections[group.index] ?? {}}
                       onFocusChange={updateFocusedSection}
+                      onFocusVariant={focusScheduleVariant}
                       slotMinutes={result.slot_minutes}
                     />
                   ))
