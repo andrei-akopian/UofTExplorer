@@ -358,18 +358,18 @@ a:hover {
 }
 
 .scheduler-course-block {
-  background-color: hsl(var(--scheduler-course-hue) 78% 91%);
-  color: hsl(var(--scheduler-course-hue) 58% 27%);
+  background-color: hsl(var(--scheduler-course-hue) 88% 84%);
+  color: hsl(var(--scheduler-course-hue) 65% 24%);
 }
 
 :root[data-theme="dark"] .scheduler-course-block {
-  background-color: hsl(var(--scheduler-course-hue) 52% 27%);
-  color: hsl(var(--scheduler-course-hue) 88% 90%);
+  background-color: hsl(var(--scheduler-course-hue) 70% 31%);
+  color: hsl(var(--scheduler-course-hue) 92% 92%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .scheduler-course-block {
-    background-color: hsl(var(--scheduler-course-hue) 52% 27%);
-    color: hsl(var(--scheduler-course-hue) 88% 90%);
+    background-color: hsl(var(--scheduler-course-hue) 70% 31%);
+    color: hsl(var(--scheduler-course-hue) 92% 92%);
   }
 }

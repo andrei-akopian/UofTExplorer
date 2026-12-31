@@ -109,7 +109,11 @@ type PersistedSchedulerState = {
   limit: string;
   result: SolveResponse | null;
 };
-type SchedulerSaveSlot = { id: string; name: string; state: PersistedSchedulerState };
+type SchedulerSaveSlot = {
+  id: string;
+  name: string;
+  state: PersistedSchedulerState;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1064,7 +1068,7 @@ function VariantInspectionDialog({
           dialogRef.current?.close();
         }
       }}
-      className="bg-panel-bg text-text-body border-border-panel max-h-[90dvh] w-[min(96vw,80rem)] max-w-none overflow-hidden rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
+      className="bg-surface-1 text-text-body border-border-panel max-h-[90dvh] w-[min(96vw,80rem)] max-w-none overflow-hidden rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
     >
       <div className="flex max-h-[90dvh] flex-col">
         <header className="border-border-panel flex items-start justify-between gap-4 border-b p-4">
@@ -1318,14 +1322,11 @@ function createScheduleSvg(
   const width = 1200;
   const timeColumnWidth = 78;
   const rightPadding = 20;
-  const dayColumnWidth =
-    (width - timeColumnWidth - rightPadding) / DAYS.length;
+  const dayColumnWidth = (width - timeColumnWidth - rightPadding) / DAYS.length;
   const headerHeight = 104;
   const rowHeight = slotMinutes === 60 ? 30 : 12;
   const height = headerHeight + rows.length * rowHeight + 20;
-  const rowIndexBySlot = new Map(
-    rows.map((row, index) => [row.slot, index]),
-  );
+  const rowIndexBySlot = new Map(rows.map((row, index) => [row.slot, index]));
   const courseSummary = variant.assignment
     .map(
       ({ course, section }) =>
@@ -1399,10 +1400,10 @@ function createScheduleSvg(
         const courseCode = course.split(":")[0];
         const title = `${courseCode} · ${section || "(no meeting)"}`;
         lines.push(
-          `<g><title>${escapeXml(title)}</title><rect x="${x}" y="${y}" width="${dayColumnWidth - 8}" height="${blockHeight}" rx="5" fill="hsl(${hue}, 78%, 91%)" stroke="hsl(${hue}, 58%, 58%)"/>`,
+          `<g><title>${escapeXml(title)}</title><rect x="${x}" y="${y}" width="${dayColumnWidth - 8}" height="${blockHeight}" rx="5" fill="hsl(${hue}, 88%, 84%)" stroke="hsl(${hue}, 65%, 48%)"/>`,
         );
         lines.push(
-          `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + blockHeight / 2 + 3}" text-anchor="middle" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="9" font-weight="700">${escapeXml(title)}</text>`,
+          `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + blockHeight / 2 + 3}" text-anchor="middle" fill="hsl(${hue}, 65%, 24%)" font-family="Arial, sans-serif" font-size="9" font-weight="700">${escapeXml(title)}</text>`,
         );
         lines.push("</g>");
       };
@@ -1467,7 +1468,9 @@ async function downloadSchedulePng(
         if (blob) {
           resolve(blob);
         } else {
-          reject(new Error("Your browser could not encode the schedule image."));
+          reject(
+            new Error("Your browser could not encode the schedule image."),
+          );
         }
       }, "image/png");
     });
@@ -1587,14 +1590,14 @@ function ScheduleVariantPreview({
             type="button"
             disabled={isExporting}
             onClick={handlePngExport}
-            className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1 disabled:opacity-50"
+            className="border-input-border hover:bg-surface-1 rounded border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
             {isExporting ? "Creating image…" : "Download PNG"}
           </button>
           <button
             type="button"
             onClick={handlePdfExport}
-            className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1"
+            className="border-input-border hover:bg-surface-1 rounded border px-2.5 py-1.5 text-xs font-semibold"
           >
             Print / Save PDF
           </button>
@@ -1606,62 +1609,62 @@ function ScheduleVariantPreview({
         </p>
       )}
       <div className="border-border-panel max-h-[26rem] overflow-auto rounded-md border">
-      <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
-        <thead className="bg-surface-1 text-text-secondary sticky top-0">
-          <tr>
-            <th className="w-16 px-2 py-2">Time</th>
-            {DAYS.map((day) => (
-              <th key={day} className="px-2 py-2">
-                {day}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.slot} style={{ height: rowHeight }}>
-              <th
-                className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
-                  row.hourTick ? "border-t" : ""
-                }`}
-              >
-                {row.hourTick ? row.time : ""}
-              </th>
-              {row.cells.map((courses, dayIndex) => (
-                <td
-                  key={DAYS[dayIndex]}
-                  className={`border-border-panel px-1 py-0 align-top ${
+        <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
+          <thead className="bg-surface-1 text-text-secondary sticky top-0">
+            <tr>
+              <th className="w-16 px-2 py-2">Time</th>
+              {DAYS.map((day) => (
+                <th key={day} className="px-2 py-2">
+                  {day}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.slot} style={{ height: rowHeight }}>
+                <th
+                  className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
                     row.hourTick ? "border-t" : ""
                   }`}
                 >
-                  <div
-                    className="flex flex-col gap-0"
-                    style={{ height: rowHeight }}
+                  {row.hourTick ? row.time : ""}
+                </th>
+                {row.cells.map((courses, dayIndex) => (
+                  <td
+                    key={DAYS[dayIndex]}
+                    className={`border-border-panel px-1 py-0 align-top ${
+                      row.hourTick ? "border-t" : ""
+                    }`}
                   >
-                    {courses.map((course) => {
-                      const isStart = row.starts[dayIndex].includes(course);
-                      const isEnd = row.ends[dayIndex].includes(course);
-                      return (
-                        <span
-                          key={course}
-                          style={getCourseStyle(course, courseHues)}
-                          className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.6rem] leading-none font-semibold ${
-                            isStart ? "rounded-t" : ""
-                          } ${isEnd ? "rounded-b" : ""}`}
-                          title={courseLabels[course] ?? course}
-                        >
-                          {isStart ? (courseLabels[course] ?? course) : null}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                    <div
+                      className="flex flex-col gap-0"
+                      style={{ height: rowHeight }}
+                    >
+                      {courses.map((course) => {
+                        const isStart = row.starts[dayIndex].includes(course);
+                        const isEnd = row.ends[dayIndex].includes(course);
+                        return (
+                          <span
+                            key={course}
+                            style={getCourseStyle(course, courseHues)}
+                            className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.6rem] leading-none font-semibold ${
+                              isStart ? "rounded-t" : ""
+                            } ${isEnd ? "rounded-b" : ""}`}
+                            title={courseLabels[course] ?? course}
+                          >
+                            {isStart ? (courseLabels[course] ?? course) : null}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -1713,7 +1716,7 @@ function ScheduleGroupCard({
     matchingVariants.length > 0 ? matchingVariants : [representative];
   const choicesByCourse = new Map<string, Set<string>>();
 
-  matchingVariants.forEach((variant) => {
+  group.variants.forEach((variant) => {
     variant.assignment.forEach(({ course, section }) => {
       if (groupableCourses.includes(course)) {
         const choices = choicesByCourse.get(course) ?? new Set<string>();
@@ -1798,22 +1801,32 @@ function ScheduleGroupCard({
     );
     onFocusVariant(group.index, sections);
   };
-  const createGridExport = () => createScheduleSvg(
-    representative,
-    group.index,
-    courseHues,
-    courseLabels,
-    sectionCells,
-    slotMinutes,
-  );
+  const createGridExport = () =>
+    createScheduleSvg(
+      representative,
+      group.index,
+      courseHues,
+      courseLabels,
+      sectionCells,
+      slotMinutes,
+    );
   const exportGridPng = async () => {
     setIsGridExporting(true);
     setGridExportError("");
     try {
       const { markup, width, height } = createGridExport();
-      await downloadSchedulePng(markup, width, height, `scheduler-option-${group.index}-grid.png`);
+      await downloadSchedulePng(
+        markup,
+        width,
+        height,
+        `scheduler-option-${group.index}-grid.png`,
+      );
     } catch (failure) {
-      setGridExportError(failure instanceof Error ? failure.message : "Could not export this schedule grid.");
+      setGridExportError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not export this schedule grid.",
+      );
     } finally {
       setIsGridExporting(false);
     }
@@ -1823,17 +1836,23 @@ function ScheduleGroupCard({
     try {
       printSchedulePdf(createGridExport().markup);
     } catch (failure) {
-      setGridExportError(failure instanceof Error ? failure.message : "Could not open the print view.");
+      setGridExportError(
+        failure instanceof Error
+          ? failure.message
+          : "Could not open the print view.",
+      );
     }
   };
 
   return (
     <article className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border">
-      <div className="border-border-panel flex flex-col gap-2 border-b p-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Schedule option {group.index}</h2>
-          <div className="flex items-center gap-3">
-            <span className="text-text-muted text-sm">
+      <div className="border-border-panel flex flex-col gap-1.5 border-b p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <h2 className="text-sm font-semibold">
+            Schedule option {group.index}
+          </h2>
+          <div className="flex items-center gap-2">
+            <span className="text-text-muted text-xs">
               {matchingVariants.length} possible timetable
               {matchingVariants.length === 1 ? "" : "s"}
             </span>
@@ -1842,22 +1861,44 @@ function ScheduleGroupCard({
               disabled={matchingVariants.length === 0}
               aria-haspopup="dialog"
               onClick={() => setInspectOpen(true)}
-              className="text-link hover:text-link-hover rounded text-sm font-medium underline disabled:opacity-50"
+              className="border-input-border bg-surface-1 text-text-secondary hover:bg-panel-bg focus-visible:outline-primary rounded-md border px-2.5 py-1 text-xs font-semibold shadow-sm focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
             >
               {rankingRules.length > 0
                 ? "Inspect rankings"
-                : "Inspect possibilities"}
+                : "Inspect timetables"}
+            </button>
+            <button
+              type="button"
+              disabled={isGridExporting}
+              onClick={exportGridPng}
+              title="Download this grid as PNG"
+              className="border-input-border hover:bg-surface-1 rounded border px-2 py-1 text-xs font-semibold disabled:opacity-50"
+            >
+              {isGridExporting ? "Creating…" : "PNG"}
+            </button>
+            <button
+              type="button"
+              onClick={printGridPdf}
+              title="Print or save this grid as PDF"
+              className="border-input-border hover:bg-surface-1 rounded border px-2 py-1 text-xs font-semibold"
+            >
+              PDF
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {gridExportError && (
+          <p role="alert" className="text-error text-xs">
+            {gridExportError}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-1.5">
           {fixedAssignments.map(({ course, section }) => {
             const isFocused = Object.hasOwn(focusedSections, course);
             return (
               <span
                 key={course}
                 style={getCourseStyle(course, courseHues)}
-                className={`scheduler-course-block border-input-border rounded-md border px-2 py-1 text-xs ${
+                className={`scheduler-course-block border-input-border rounded-md border px-1.5 py-0.5 text-[11px] ${
                   isFocused ? "border-primary/40" : ""
                 }`}
               >
@@ -1877,7 +1918,7 @@ function ScheduleGroupCard({
         </div>
         {(varyingCourses.length > 0 ||
           Object.keys(focusedSections).length > 0) && (
-          <div className="border-border-panel bg-surface-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-2 py-1.5">
+          <div className="border-border-panel bg-surface-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1">
             {varyingCourses.map((course) => {
               const currentSection = focusedSections[course];
               const selectValue =
@@ -1946,16 +1987,6 @@ function ScheduleGroupCard({
           </div>
         )}
       </div>
-      <div className="border-border-panel flex flex-wrap items-center gap-2 border-t px-3 py-2">
-        <span className="text-text-muted mr-auto text-xs">Export this grid</span>
-        <button type="button" disabled={isGridExporting} onClick={exportGridPng} className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1 disabled:opacity-50">
-          {isGridExporting ? "Creating image…" : "Download PNG"}
-        </button>
-        <button type="button" onClick={printGridPdf} className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1">
-          Print / Save PDF
-        </button>
-      </div>
-      {gridExportError && <p role="alert" className="text-error px-3 pb-2 text-xs">{gridExportError}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
           <thead className="bg-surface-1 text-text-secondary">
@@ -2074,7 +2105,10 @@ function ScheduleGroupCard({
                                 dayIndex,
                               ),
                             );
-                            const groupClass = `scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-dashed border-input-border px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                            const isFocusedChoice =
+                              focusedSections[course] !== undefined &&
+                              sections.includes(focusedSections[course]);
+                            const groupClass = `scheduler-course-block flex min-h-0 flex-1 cursor-pointer items-center justify-center border-x border-input-border px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] ${isFocusedChoice ? "border-primary border-solid opacity-100" : "border-dashed opacity-55 hover:opacity-100"} focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                               isStart ? "rounded-t border-t" : ""
                             } ${isEnd ? "rounded-b border-b" : ""}`;
 
@@ -2085,7 +2119,7 @@ function ScheduleGroupCard({
                                     key={course}
                                     title={`${sections.length} sections overlap in this time block`}
                                     style={getCourseStyle(course, courseHues)}
-                                    className={groupClass}
+                                    className={`${groupClass} cursor-default`}
                                   />
                                 );
                               }
@@ -2125,6 +2159,9 @@ function ScheduleGroupCard({
                                       key={section || EMPTY_SECTION}
                                       value={section || EMPTY_SECTION}
                                     >
+                                      {focusedSections[course] === section
+                                        ? "✓ "
+                                        : ""}
                                       {section || "(no meeting)"}
                                     </option>
                                   ))}
@@ -2133,20 +2170,36 @@ function ScheduleGroupCard({
                             }
 
                             const section = sections[0];
+                            const isSelected =
+                              focusedSections[course] === section;
                             return (
                               <button
                                 key={course}
                                 type="button"
-                                title={`Choose ${section || "no meeting"} for ${courseLabels[course] ?? course}`}
-                                aria-label={`Keep ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
+                                title={
+                                  isSelected
+                                    ? `Allow any section for ${courseLabels[course] ?? course}`
+                                    : `Choose ${section || "no meeting"} for ${courseLabels[course] ?? course}`
+                                }
+                                aria-label={
+                                  isSelected
+                                    ? `Allow any section for ${courseLabels[course] ?? course}`
+                                    : `Keep ${courseLabels[course] ?? course} on ${section || "no meeting"}`
+                                }
                                 onClick={() =>
-                                  onFocusChange(group.index, course, section)
+                                  onFocusChange(
+                                    group.index,
+                                    course,
+                                    isSelected ? null : section,
+                                  )
                                 }
                                 style={getCourseStyle(course, courseHues)}
-                                className={`${groupClass} border-dashed`}
+                                aria-pressed={isSelected}
+                                className={groupClass}
                               >
                                 {isStart ? (
                                   <span className="block font-semibold whitespace-nowrap">
+                                    {isSelected ? "✓ " : ""}
                                     {section || "(no meeting)"}
                                   </span>
                                 ) : null}
@@ -2251,11 +2304,32 @@ export default function Scheduler() {
   const [saveSlots, setSaveSlots] = useState<SchedulerSaveSlot[]>([]);
   const [activeSlotId, setActiveSlotId] = useState("");
   const [newSlotName, setNewSlotName] = useState("");
-  const persistedState = useMemo<PersistedSchedulerState>(() => ({
-    inputMode, selectedFile, queryText, selectedSession, selectedCourses,
-    groupableCourses, engineEffects, liveEffects, limit, result,
-  }), [inputMode, selectedFile, queryText, selectedSession, selectedCourses,
-    groupableCourses, engineEffects, liveEffects, limit, result]);
+  const persistedState = useMemo<PersistedSchedulerState>(
+    () => ({
+      inputMode,
+      selectedFile,
+      queryText,
+      selectedSession,
+      selectedCourses,
+      groupableCourses,
+      engineEffects,
+      liveEffects,
+      limit,
+      result,
+    }),
+    [
+      inputMode,
+      selectedFile,
+      queryText,
+      selectedSession,
+      selectedCourses,
+      groupableCourses,
+      engineEffects,
+      liveEffects,
+      limit,
+      result,
+    ],
+  );
   const currentSnapshot = JSON.stringify(persistedState);
   const isUnsaved = persistenceReady && currentSnapshot !== savedSnapshot;
   const courseComponents = selectedCourses.flatMap(
@@ -2294,14 +2368,30 @@ export default function Scheduler() {
           const saved = localStorage.getItem(SCHEDULER_STORAGE_KEY);
           if (saved) {
             const parsed: unknown = JSON.parse(saved);
-            if (isRecord(parsed) && parsed.version === 2 && Array.isArray(parsed.slots)) {
-              const slots = parsed.slots.filter((slot): slot is SchedulerSaveSlot =>
-                isRecord(slot) && typeof slot.id === "string" && typeof slot.name === "string" && isRecord(slot.state),
+            if (
+              isRecord(parsed) &&
+              parsed.version === 2 &&
+              Array.isArray(parsed.slots)
+            ) {
+              const slots = parsed.slots.filter(
+                (slot): slot is SchedulerSaveSlot =>
+                  isRecord(slot) &&
+                  typeof slot.id === "string" &&
+                  typeof slot.name === "string" &&
+                  isRecord(slot.state),
               );
               setSaveSlots(slots);
-            } else if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.state)) {
+            } else if (
+              isRecord(parsed) &&
+              parsed.version === 1 &&
+              isRecord(parsed.state)
+            ) {
               const state = parsed.state as unknown as PersistedSchedulerState;
-              const migrated = { id: crypto.randomUUID(), name: "My schedule", state };
+              const migrated = {
+                id: crypto.randomUUID(),
+                name: "My schedule",
+                state,
+              };
               setSaveSlots([migrated]);
             }
           }
@@ -2361,12 +2451,34 @@ export default function Scheduler() {
     };
     window.addEventListener("beforeunload", warnBeforeLeave);
     const confirmInternalNavigation = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(target instanceof HTMLAnchorElement) || target.target || target.hasAttribute("download")) return;
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const target =
+        event.target instanceof Element
+          ? event.target.closest("a[href]")
+          : null;
+      if (
+        !(target instanceof HTMLAnchorElement) ||
+        target.target ||
+        target.hasAttribute("download")
+      )
+        return;
       const destination = new URL(target.href, window.location.href);
-      if (destination.origin !== window.location.origin || destination.href === window.location.href) return;
-      if (!window.confirm("You have unsaved scheduler changes. Leave this page?")) {
+      if (
+        destination.origin !== window.location.origin ||
+        destination.href === window.location.href
+      )
+        return;
+      if (
+        !window.confirm("You have unsaved scheduler changes. Leave this page?")
+      ) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -2380,21 +2492,29 @@ export default function Scheduler() {
 
   const writeSaveSlots = (slots: SchedulerSaveSlot[], activeId: string) => {
     try {
-      localStorage.setItem(SCHEDULER_STORAGE_KEY, JSON.stringify({ version: 2, slots, activeSlotId: activeId }));
+      localStorage.setItem(
+        SCHEDULER_STORAGE_KEY,
+        JSON.stringify({ version: 2, slots, activeSlotId: activeId }),
+      );
       setSaveSlots(slots);
       setActiveSlotId(activeId);
       setPersistenceReady(true);
       setSaveMessage("Saved in this browser.");
       return true;
     } catch {
-      setSaveMessage("Could not save. Browser storage may be full or unavailable.");
+      setSaveMessage(
+        "Could not save. Browser storage may be full or unavailable.",
+      );
       return false;
     }
   };
 
   const saveAsNewSlot = () => {
     const name = newSlotName.trim();
-    if (!name) { setSaveMessage("Enter a name for this save."); return; }
+    if (!name) {
+      setSaveMessage("Enter a name for this save.");
+      return;
+    }
     const slot = { id: crypto.randomUUID(), name, state: persistedState };
     if (writeSaveSlots([...saveSlots, slot], slot.id)) {
       setSavedSnapshot(currentSnapshot);
@@ -2404,16 +2524,33 @@ export default function Scheduler() {
 
   const overwriteActiveSlot = () => {
     const active = saveSlots.find((slot) => slot.id === activeSlotId);
-    if (!active) { setSaveMessage("Choose a save slot to overwrite."); return; }
-    if (!window.confirm(`Overwrite “${active.name}” with the current scheduler settings and results?`)) return;
-    const updated = saveSlots.map((slot) => slot.id === activeSlotId ? { ...slot, state: persistedState } : slot);
-    if (writeSaveSlots(updated, activeSlotId)) setSavedSnapshot(currentSnapshot);
+    if (!active) {
+      setSaveMessage("Choose a save slot to overwrite.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Overwrite “${active.name}” with the current scheduler settings and results?`,
+      )
+    )
+      return;
+    const updated = saveSlots.map((slot) =>
+      slot.id === activeSlotId ? { ...slot, state: persistedState } : slot,
+    );
+    if (writeSaveSlots(updated, activeSlotId))
+      setSavedSnapshot(currentSnapshot);
   };
 
   const loadSaveSlot = (id: string) => {
     const slot = saveSlots.find((item) => item.id === id);
     if (!slot) return;
-    if (isUnsaved && !window.confirm("You have unsaved changes. Load this save and discard them?")) return;
+    if (
+      isUnsaved &&
+      !window.confirm(
+        "You have unsaved changes. Load this save and discard them?",
+      )
+    )
+      return;
     const state = slot.state;
     setInputMode(state.inputMode);
     setSelectedFile(state.selectedFile);
@@ -2657,7 +2794,12 @@ export default function Scheduler() {
   };
 
   const clearCourses = () => {
-    if (!window.confirm("Clear all selected courses and manual course data? This cannot be undone unless saved.")) return;
+    if (
+      !window.confirm(
+        "Clear all selected courses and manual course data? This cannot be undone unless saved.",
+      )
+    )
+      return;
     setSelectedCourses([]);
     setQueryText("");
     setGroupableCourses([]);
@@ -2838,50 +2980,135 @@ export default function Scheduler() {
   return (
     <div className="bg-page-bg text-text-body min-h-full px-4 py-6 font-sans sm:px-6">
       <div className="mx-auto max-w-7xl">
-        <header className="mb-6">
-          <p className="text-text-muted mb-1 text-sm font-semibold tracking-wider uppercase">
-            Course planning
-          </p>
-          <h1 className="text-3xl font-semibold">Scheduler</h1>
-          <p className="text-text-muted mt-2">
-            Find conflict-free weekly schedules from course meeting times.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <label className="text-text-muted text-xs">
-              Saved slots
-              <select
-                value={activeSlotId}
-                onChange={(event) => loadSaveSlot(event.currentTarget.value)}
-                disabled={!persistenceReady || saveSlots.length === 0}
-                className="bg-input-bg border-input-border text-text-body ml-2 rounded-md border px-2 py-1.5 text-sm"
-              >
-                <option value="" disabled hidden />
-                {saveSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.name}</option>)}
-              </select>
-            </label>
-            <label className="text-text-muted flex items-center gap-2 text-xs">
-              New save name (required)
+        <header className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+            <div className="flex min-w-0 items-baseline gap-x-3 gap-y-1">
+              <h1 className="shrink-0 text-2xl font-semibold">Scheduler</h1>
+              <p className="text-text-muted text-sm">
+                Find conflict-free weekly schedules from course meeting times.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-text-muted flex items-center gap-1 text-xs">
+                Save
+                <select
+                  value={activeSlotId}
+                  onChange={(event) => loadSaveSlot(event.currentTarget.value)}
+                  disabled={!persistenceReady || saveSlots.length === 0}
+                  aria-label="Saved slots"
+                  className="bg-input-bg border-input-border text-text-body rounded-md border px-2 py-1 text-sm"
+                >
+                  <option value="" disabled hidden />
+                  {saveSlots.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="sr-only" htmlFor="scheduler-new-save-name">
+                New save name (required)
+              </label>
               <input
+                id="scheduler-new-save-name"
                 aria-label="New save name (required)"
                 value={newSlotName}
                 onChange={(event) => setNewSlotName(event.currentTarget.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveAsNewSlot(); } }}
-                placeholder="e.g. Fall plan"
-                className="bg-input-bg border-input-border text-text-body w-36 rounded-md border px-2 py-1.5 text-sm"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    saveAsNewSlot();
+                  }
+                }}
+                placeholder="Save name (required)"
+                className="bg-input-bg border-input-border text-text-body w-36 rounded-md border px-2 py-1 text-sm"
               />
-            </label>
-            <button type="button" onClick={saveAsNewSlot} disabled={!persistenceReady || !newSlotName.trim()} title={newSlotName.trim() ? "Save the current settings and results as a new slot" : "Enter a name before saving a new slot"} className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
-              Save as new
-            </button>
-            <button type="button" onClick={overwriteActiveSlot} disabled={!activeSlotId} className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
-              Overwrite
-            </button>
-            <button type="button" onClick={deleteActiveSlot} disabled={!activeSlotId} className="text-error rounded-md px-2 py-1.5 text-sm font-semibold disabled:opacity-50">
-              Delete
-            </button>
-            <span className="text-text-muted text-xs" aria-live="polite">
-              {isUnsaved ? "Unsaved changes" : saveMessage || "Saved state is up to date"}
+              <button
+                type="button"
+                onClick={saveAsNewSlot}
+                disabled={!persistenceReady || !newSlotName.trim()}
+                title={
+                  newSlotName.trim()
+                    ? "Save the current settings and results as a new slot"
+                    : "Enter a name before saving a new slot"
+                }
+                className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-2.5 py-1 text-sm font-semibold disabled:opacity-50"
+              >
+                Save as new
+              </button>
+              <button
+                type="button"
+                onClick={overwriteActiveSlot}
+                disabled={!activeSlotId}
+                className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-2.5 py-1 text-sm font-semibold disabled:opacity-50"
+              >
+                Overwrite
+              </button>
+              <button
+                type="button"
+                onClick={deleteActiveSlot}
+                disabled={!activeSlotId}
+                className="text-error rounded-md px-2 py-1 text-sm font-semibold disabled:opacity-50"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+          <div className="mt-1 flex min-h-6 flex-wrap items-center justify-between gap-2">
+            <span
+              className={`text-xs ${isUnsaved ? "text-warning-text" : "text-text-muted"}`}
+              aria-live="polite"
+            >
+              {isUnsaved
+                ? "Unsaved changes"
+                : saveMessage || "Saved state is up to date"}
             </span>
+            {result && (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-text-muted text-xs">
+                  {visibleGroups.length > 0 &&
+                  result.count > visibleGroups.length
+                    ? `Showing ${visibleGroups.length} of ${result.count} schedule options`
+                    : `${visibleGroups.length} schedule option${visibleGroups.length === 1 ? "" : "s"}`}{" "}
+                  across {visibleScheduleCount} returned timetable
+                  {visibleScheduleCount === 1 ? "" : "s"}.
+                </p>
+                {options && (
+                  <details className="group close-on-outclick relative">
+                    <summary
+                      title="Filter and reorder the schedules already returned"
+                      className="border-border-panel bg-panel-bg text-text-secondary hover:bg-surface-1 flex cursor-pointer list-none items-center gap-2 rounded-md border px-2 py-1 text-xs font-semibold [&::-webkit-details-marker]:hidden"
+                    >
+                      Live preferences
+                      <span className="bg-surface-1 text-text-muted rounded-full px-1.5 py-0.5 text-[10px]">
+                        {liveEffects.length}
+                      </span>
+                      <DisclosureChevron />
+                    </summary>
+                    <div className="border-border-panel bg-surface-1 shadow-dropdown absolute right-0 z-40 mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4">
+                      <div className="mb-3 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={clearLivePreferences}
+                          className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold"
+                        >
+                          Clear live preferences
+                        </button>
+                      </div>
+                      <EffectEditor
+                        compact
+                        title="Live preferences"
+                        description="These rules filter and reorder the schedules already returned; changing them does not make another request."
+                        rules={liveEffects}
+                        onChange={setLiveEffects}
+                        catalog={options.effect_catalog}
+                        availableSections={availableEffectSections}
+                      />
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
@@ -3316,7 +3543,11 @@ export default function Scheduler() {
                 </summary>
                 <div className="border-border-panel border-t">
                   <div className="flex justify-end px-3 pt-3">
-                    <button type="button" onClick={clearEnginePreferences} className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={clearEnginePreferences}
+                      className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold"
+                    >
                       Clear engine preferences
                     </button>
                   </div>
@@ -3398,54 +3629,6 @@ export default function Scheduler() {
             )}
             {result ? (
               <>
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <p className="text-text-muted text-sm">
-                    {visibleGroups.length > 0 &&
-                    result.count > visibleGroups.length ? (
-                      <>
-                        Showing {visibleGroups.length} of {result.count}{" "}
-                        schedule options
-                      </>
-                    ) : (
-                      <>
-                        {visibleGroups.length} schedule option
-                        {visibleGroups.length === 1 ? "" : "s"}
-                      </>
-                    )}{" "}
-                    across {visibleScheduleCount} returned timetable
-                    {visibleScheduleCount === 1 ? "" : "s"}.
-                  </p>
-                  {options && (
-                    <details className="group close-on-outclick relative shrink-0">
-                      <summary
-                        title="Filter and reorder the schedules already returned"
-                        className="border-border-panel bg-panel-bg text-text-secondary hover:bg-surface-1 focus-visible:outline-primary flex cursor-pointer list-none items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold shadow-sm focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden"
-                      >
-                        Live preferences
-                        <span className="bg-surface-1 text-text-muted rounded-full px-2 py-0.5 text-xs">
-                          {liveEffects.length}
-                        </span>
-                        <DisclosureChevron />
-                      </summary>
-                      <div className="border-border-panel bg-panel-bg shadow-dropdown absolute right-0 z-40 mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4">
-                        <div className="mb-3 flex justify-end">
-                          <button type="button" onClick={clearLivePreferences} className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold">
-                            Clear live preferences
-                          </button>
-                        </div>
-                        <EffectEditor
-                          compact
-                          title="Live preferences"
-                          description="These rules filter and reorder the schedules already returned; changing them does not make another request."
-                          rules={liveEffects}
-                          onChange={setLiveEffects}
-                          catalog={options.effect_catalog}
-                          availableSections={availableEffectSections}
-                        />
-                      </div>
-                    </details>
-                  )}
-                </div>
                 {result.truncated && (
                   <p
                     role="alert"
