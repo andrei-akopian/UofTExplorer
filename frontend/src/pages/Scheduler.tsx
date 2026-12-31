@@ -1,4 +1,9 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
 
 type SchedulerOptions = {
   data_files: Record<string, Record<string, string[]>>;
@@ -104,6 +109,11 @@ type GhostChoice = { course: string; section: string };
 const ANY_SECTION = "__any_section__";
 const EMPTY_SECTION = "__empty_section__";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const TARGET_TIMETABLE_HEIGHT = 480;
+const MIN_HOURLY_ROW_HEIGHT = 24;
+const MAX_HOURLY_ROW_HEIGHT = 56;
+const MIN_TEN_MINUTE_ROW_HEIGHT = 8;
+const MAX_TEN_MINUTE_ROW_HEIGHT = 16;
 
 function getScheduleRows(
   variants: ScheduleResult[],
@@ -132,12 +142,18 @@ function getScheduleRows(
   });
 
   const hasOccupiedSlots = lastOccupiedSlot >= 0;
-  const firstSlot = hasOccupiedSlots
-    ? Math.max(0, firstOccupiedSlot - slotsPerHour)
-    : 7 * slotsPerHour;
-  const lastSlot = hasOccupiedSlots
-    ? Math.min(slotsPerDay - 1, lastOccupiedSlot + slotsPerHour)
-    : 22 * slotsPerHour - 1;
+  const firstSlot = Math.min(
+    hasOccupiedSlots
+      ? Math.max(0, firstOccupiedSlot - slotsPerHour)
+      : 7 * slotsPerHour,
+    7 * slotsPerHour,
+  );
+  const lastSlot = Math.max(
+    hasOccupiedSlots
+      ? Math.min(slotsPerDay - 1, lastOccupiedSlot + slotsPerHour)
+      : 22 * slotsPerHour - 1,
+    22 * slotsPerHour - 1,
+  );
   const rows = [];
   for (let slot = firstSlot; slot <= lastSlot; slot += 1) {
     const cells = Array.from({ length: DAYS.length }, () => [] as string[]);
@@ -281,7 +297,21 @@ function ScheduleGroupCard({
     sectionCells,
     slotMinutes,
   );
-  const blockHeightClass = slotMinutes === 60 ? "min-h-6" : "min-h-2";
+  const minRowHeight =
+    slotMinutes === 60
+      ? MIN_HOURLY_ROW_HEIGHT
+      : MIN_TEN_MINUTE_ROW_HEIGHT;
+  const maxRowHeight =
+    slotMinutes === 60
+      ? MAX_HOURLY_ROW_HEIGHT
+      : MAX_TEN_MINUTE_ROW_HEIGHT;
+  const rowHeight = Math.min(
+    maxRowHeight,
+    Math.max(
+      minRowHeight,
+      TARGET_TIMETABLE_HEIGHT / rows.length,
+    ),
+  );
 
   const ghostBlocks = new Map<string, Map<string, GhostChoice>>();
   visibleVariants.forEach((variant) => {
@@ -419,7 +449,7 @@ function ScheduleGroupCard({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.slot}>
+              <tr key={row.slot} style={{ height: rowHeight }}>
                 <th
                   className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
                     row.hourTick ? "border-t" : ""
@@ -451,7 +481,10 @@ function ScheduleGroupCard({
                         row.hourTick ? "border-t" : ""
                       }`}
                     >
-                      <div className={`flex ${blockHeightClass} flex-col gap-0`}>
+                      <div
+                        className="flex flex-col gap-0"
+                        style={{ height: rowHeight }}
+                      >
                         {fixedCourses.map((course) => {
                           const isStart = row.starts[dayIndex].includes(course);
                           const isEnd = row.ends[dayIndex].includes(course);
@@ -469,7 +502,7 @@ function ScheduleGroupCard({
                                 onFocusChange(group.index, course, null)
                               }
                               style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block block ${blockHeightClass} border-x-2 border-primary px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x-2 border-primary px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                                 isStart ? "rounded-t border-t-2" : ""
                               } ${isEnd ? "rounded-b border-b-2" : ""}`}
                             >
@@ -485,7 +518,7 @@ function ScheduleGroupCard({
                               key={course}
                               title={courseLabels[course] ?? course}
                               style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block block ${blockHeightClass} px-1 py-0 text-[0.55rem] leading-[0.55rem] font-semibold ${
+                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold ${
                                 isStart ? "rounded-t" : ""
                               } ${isEnd ? "rounded-b" : ""}`}
                             >
@@ -512,7 +545,7 @@ function ScheduleGroupCard({
                               dayIndex,
                             ),
                           );
-                          const groupClass = `scheduler-course-block block ${blockHeightClass} border-x border-dashed border-input-border px-1 py-0 text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                          const groupClass = `scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-dashed border-input-border px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                             isStart ? "rounded-t border-t" : ""
                           } ${isEnd ? "rounded-b border-b" : ""}`;
 
@@ -532,7 +565,7 @@ function ScheduleGroupCard({
                             const selectedSection =
                               currentSection !== undefined &&
                               sections.includes(currentSection)
-                                ? currentSection
+                                ? currentSection || EMPTY_SECTION
                                 : ANY_SECTION;
                             return (
                               <select
@@ -545,7 +578,11 @@ function ScheduleGroupCard({
                                   onFocusChange(
                                     group.index,
                                     course,
-                                    value === ANY_SECTION ? null : value,
+                                    value === ANY_SECTION
+                                      ? null
+                                      : value === EMPTY_SECTION
+                                        ? ""
+                                        : value,
                                   );
                                 }}
                                 style={getCourseStyle(course, courseHues)}
