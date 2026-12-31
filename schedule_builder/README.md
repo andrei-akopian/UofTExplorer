@@ -7,6 +7,18 @@ In the UofTExplorer UI, schedule results can be grouped by components you
 choose. Tutorial-like keys ending in `T`, `TUT`, or `TUTORIAL` are selected by
 default; use the variant selector to compare alternate section times.
 
+The schedule builder supports declarative filter and ranking effects. Engine
+filters run while complete schedules are enumerated, and engine rankings are
+applied before schedules are grouped. Browser-side effects can filter and
+reorder the schedules returned by the current search without another API
+request; they cannot recover schedules omitted by the result or safety limits.
+Effects can be combined from templates or configured from metrics for lunch
+breaks, free time and gaps, class days and times, and selected course sections.
+The legacy CLI and `postprocess` API options remain available.
+Engine-filter searches examine at most 100,000 complete candidate schedules
+per request; the normal accepted-schedule limit is 10,000. The response marks
+results as truncated if either limit stops the search.
+
 The UI can search the local course catalog and fetch section times from TTB
 only when an added course is not already in the saved cache. A single TTB
 course response is normalized and saved for all its sessions for seven days;

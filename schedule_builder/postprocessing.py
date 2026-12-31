@@ -57,6 +57,19 @@ class SortChain:
         self.raw_schedules.append(schedule)
     def add_chain(self, func: Callable, selector: Callable, filtering: Callable | None = None, name: str = ""):
         self.chain.append((func, selector, filtering, name))
+    def add_filter(self, predicate: Callable[[Schedule], bool], name: str = ""):
+        self.add_chain(
+            lambda schedule: PostProcessOutputEntry(schedule),
+            lambda _entry: 0,
+            lambda entry: predicate(entry.schedule),
+            name,
+        )
+    def add_rank(self, score: Callable[[Schedule], Any], name: str = ""):
+        self.add_chain(
+            lambda schedule: PostProcessOutputEntry(schedule),
+            lambda entry: score(entry.schedule),
+            name=name,
+        )
     def pop_schedule(self) -> Schedule | None:
         if len(self.raw_schedules) == 0:
             return None

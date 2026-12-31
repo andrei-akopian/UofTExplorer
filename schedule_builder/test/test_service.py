@@ -11,6 +11,8 @@ from schedule_builder.service import (
     get_options,
     solve_schedule,
 )
+from schedule_builder.postprocessing import SortChain
+from schedule_builder.scheduler import Group, Schedule, Section, SolverAll, TimeWeek
 
 
 class ScheduleServiceTests(unittest.TestCase):
@@ -19,6 +21,191 @@ class ScheduleServiceTests(unittest.TestCase):
 
         self.assertIn("J26F.json", options["data_files"])
         self.assertTrue(options["postprocess"])
+        self.assertTrue(options["effect_catalog"]["metrics"])
+        self.assertTrue(options["effect_catalog"]["templates"])
+
+    def test_engine_section_filter_applies_before_result_limit(self):
+        result = solve_schedule(
+            {"CSC101H": ["M0910", "T0910", "W0910"]},
+            max_schedules=1,
+            engine_effects=[
+                {
+                    "action": "filter",
+                    "metric": "section_assignment",
+                    "operator": "in",
+                    "course": "CSC101H",
+                    "sections": ["T0910"],
+                }
+            ],
+        )
+
+        self.assertEqual(result["schedule_count"], 1)
+        self.assertFalse(result["truncated"])
+        self.assertEqual(
+            result["groups"][0]["variants"][0]["assignment"][0]["section"],
+            "T0910",
+        )
+
+    def test_engine_filter_reports_more_accepted_results_than_cap(self):
+        result = solve_schedule(
+            {"CSC101H": ["M0910", "T0910", "W0910"]},
+            max_schedules=1,
+            engine_effects=[
+                {
+                    "action": "filter",
+                    "metric": "section_assignment",
+                    "operator": "in",
+                    "course": "CSC101H",
+                    "sections": ["M0910", "T0910"],
+                }
+            ],
+        )
+
+        self.assertEqual(result["schedule_count"], 1)
+        self.assertTrue(result["truncated"])
+
+    def test_solver_caps_candidates_rejected_by_engine_filter(self):
+        solver = SolverAll(
+            TimeWeek(60),
+            [],
+            [
+                Group(
+                    "CSC101H",
+                    [Section("M0910", []), Section("T0910", [])],
+                )
+            ],
+        )
+
+        schedules = solver.solve(
+            max_results=10,
+            schedule_filter=lambda _schedule: False,
+            max_examined=1,
+        )
+
+        self.assertEqual(schedules, [])
+        self.assertEqual(solver.examined, 1)
+        self.assertTrue(solver.truncated)
+
+    def test_sort_chain_supports_custom_filter_and_ranking_steps(self):
+        timeframe = TimeWeek(60)
+        schedules = [
+            Schedule(timeframe, {"CSC101H": Section("later", [])}),
+            Schedule(timeframe, {"CSC101H": Section("preferred", [])}),
+            Schedule(timeframe, {"CSC101H": Section("excluded", [])}),
+        ]
+        chain = SortChain(schedules)
+        chain.add_filter(
+            lambda schedule: schedule.assignment["CSC101H"].name != "excluded",
+            "exclude one choice",
+        )
+        chain.add_rank(
+            lambda schedule: (
+                0 if schedule.assignment["CSC101H"].name == "preferred" else 1
+            ),
+            "prefer selected choice",
+        )
+
+        results = chain.evaluate()
+
+        self.assertEqual(
+            [
+                schedule.assignment["CSC101H"].name
+                for schedule, _scores in results
+            ],
+            ["preferred", "later"],
+        )
+
+    def test_engine_lunch_filter_and_rank_rules(self):
+        filtered = solve_schedule(
+            {"CSC101H": ["M0910", "M1215"]},
+            engine_effects=[
+                {
+                    "action": "filter",
+                    "metric": "lunch_break_days",
+                    "operator": "gte",
+                    "value": 5,
+                    "window_start": 12,
+                    "window_end": 15,
+                    "break_minutes": 60,
+                }
+            ],
+        )
+        self.assertEqual(filtered["schedule_count"], 1)
+        self.assertEqual(
+            filtered["groups"][0]["variants"][0]["assignment"][0]["section"],
+            "M0910",
+        )
+
+        ranked = solve_schedule(
+            {"CSC101H": ["T0910", "M0910"], "MAT101H": ["M1011"]},
+            engine_effects=[
+                {
+                    "action": "rank",
+                    "metric": "class_days",
+                    "direction": "asc",
+                }
+            ],
+        )
+        ranked_assignment = {
+            entry["course"]: entry["section"]
+            for entry in ranked["groups"][0]["variants"][0]["assignment"]
+        }
+        self.assertEqual(ranked_assignment, {"MAT101H": "M1011", "CSC101H": "M0910"})
+        self.assertEqual(
+            ranked["groups"][0]["variants"][0]["scores"],
+            [1.0],
+        )
+
+    def test_templates_recreate_legacy_meal_and_break_chunk_metrics(self):
+        meal_filtered = solve_schedule(
+            {"CSC101H": ["M0910", "M1215"]},
+            engine_effects=[
+                {
+                    "action": "filter",
+                    "metric": "meal_break_windows",
+                    "operator": "gte",
+                    "value": 10,
+                    "break_minutes": 60,
+                }
+            ],
+        )
+        self.assertEqual(meal_filtered["schedule_count"], 1)
+        self.assertEqual(
+            meal_filtered["groups"][0]["variants"][0]["assignment"][0]["section"],
+            "M0910",
+        )
+
+        chunks_ranked = solve_schedule(
+            {"CSC101H": ["M0910M1112"]},
+            engine_effects=[
+                {
+                    "action": "rank",
+                    "metric": "break_chunks",
+                    "direction": "asc",
+                    "window_start": 9,
+                    "window_end": 22,
+                }
+            ],
+        )
+        self.assertEqual(
+            chunks_ranked["groups"][0]["variants"][0]["scores"],
+            [2.0],
+        )
+
+    def test_invalid_engine_effect_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "valid section choices"):
+            solve_schedule(
+                {"CSC101H": ["M0910"]},
+                engine_effects=[
+                    {
+                        "action": "filter",
+                        "metric": "section_assignment",
+                        "operator": "in",
+                        "course": "CSC101H",
+                        "sections": ["T0910"],
+                    }
+                ],
+            )
 
     def test_conflicting_sections_are_not_returned(self):
         result = solve_schedule(

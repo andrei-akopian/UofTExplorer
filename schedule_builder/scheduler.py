@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Callable
+
 
 class Timeframe:
     times: list[Block]
@@ -256,13 +258,21 @@ class Solver:
 
 
 class SolverAll(Solver):
-    def solve(self, max_results: int | None = None):
+    def solve(
+        self,
+        max_results: int | None = None,
+        schedule_filter: Callable[[Schedule], bool] | None = None,
+        max_examined: int | None = None,
+    ):
         result: list[Schedule] = []
         self.truncated = False
+        self.examined = 0
         queue: list[Group] = self.groups.copy()
         queue.sort(key=lambda x: x.num_available, reverse=True)
 
-        self._solve(queue, result, {}, max_results)
+        self._solve(
+            queue, result, {}, max_results, schedule_filter, max_examined
+        )
 
         return result
 
@@ -272,12 +282,20 @@ class SolverAll(Solver):
         result: list[Schedule],
         ass: dict[str, Section | None],
         max_results: int | None,
+        schedule_filter: Callable[[Schedule], bool] | None,
+        max_examined: int | None,
     ):
         if len(queue) == 0:
+            if max_examined is not None and self.examined >= max_examined:
+                self.truncated = True
+                return
+            self.examined += 1
+            schedule = Schedule(self.frame, ass.copy())
+            if schedule_filter is not None and not schedule_filter(schedule):
+                return
             if max_results is not None and len(result) >= max_results:
                 self.truncated = True
                 return
-            schedule = Schedule(self.frame, ass.copy())
             result.append(schedule)
             return
 
@@ -289,7 +307,14 @@ class SolverAll(Solver):
             conflicted = curr_group.assign(sec)
             ass[curr_group.name] = sec
             if not conflicted:
-                self._solve(queue, result, ass, max_results)
+                self._solve(
+                    queue,
+                    result,
+                    ass,
+                    max_results,
+                    schedule_filter,
+                    max_examined,
+                )
             curr_group.unassign(sec)
             ass[curr_group.name] = None
 

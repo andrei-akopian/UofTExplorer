@@ -17,6 +17,13 @@ from typing import Any
 import requests
 
 from . import pp_template
+from .effects import (
+    effect_score_from_facts,
+    filter_schedule,
+    get_effect_catalog,
+    ScheduleFacts,
+    validate_effect_rules,
+)
 from .postprocessing import SortChain
 from .scheduler import Group, Schedule, Section, SolverAll, TimeWeek
 from .ttb import (
@@ -42,6 +49,7 @@ DAY_CODES = {"M": "0", "T": "1", "W": "2", "H": "3", "F": "4"}
 SECTION_PART = re.compile(r"([MTWHF]+)(\d{4})")
 MAX_RESULT_LIMIT = 100
 MAX_SCHEDULES = 10_000
+MAX_FILTERED_CANDIDATES = 100_000
 TTB_CACHE_TTL_SECONDS = 30 * 60
 TTB_CACHE_MAX_SIZE = 256
 TTB_DISK_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -348,6 +356,7 @@ def get_options() -> dict[str, Any]:
             {"name": name, "label": entry[3]}
             for name, entry in pp_template.LOOKUP.items()
         ],
+        "effect_catalog": get_effect_catalog(),
     }
 
 
@@ -500,6 +509,7 @@ def solve_schedule(
     limit: Any = 24,
     group_by: Any = None,
     max_schedules: Any = MAX_SCHEDULES,
+    engine_effects: Any = None,
 ) -> dict[str, Any]:
     """Validate and solve a course query, returning ranked schedules and grids."""
     validated_query = _validate_query(query)
@@ -511,6 +521,9 @@ def solve_schedule(
         for name in postprocess
     ):
         raise ValueError("Post-processing options must be a list of known options.")
+    engine_effects = validate_effect_rules(
+        [] if engine_effects is None else engine_effects, validated_query
+    )
 
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise ValueError("Group limit must be an integer from 1 to 100.")
@@ -541,12 +554,42 @@ def solve_schedule(
     ]
     section_cells = _get_section_cells(validated_query, timeframe)
     solver = SolverAll(timeframe, [], groups)
-    schedules = solver.solve(max_schedules)
+    engine_filters = [
+        rule for rule in engine_effects if rule["action"] == "filter"
+    ]
+    schedules = solver.solve(
+        max_schedules,
+        schedule_filter=(
+            (lambda schedule: filter_schedule(schedule, engine_filters))
+            if engine_filters
+            else None
+        ),
+        max_examined=(
+            MAX_FILTERED_CANDIDATES if engine_filters else None
+        ),
+    )
 
     sort_chain = SortChain(raw_schedules=schedules)
     for name in postprocess:
         calc, selector, filtering, label = pp_template.LOOKUP[name]
         sort_chain.add_chain(calc, selector, filtering, label)
+    rank_rules = [
+        rule for rule in engine_effects if rule["action"] == "rank"
+    ]
+    if rank_rules:
+        effect_scores = {}
+        for schedule in schedules:
+            facts = ScheduleFacts.from_schedule(schedule)
+            effect_scores[id(schedule)] = [
+                effect_score_from_facts(facts, rule) for rule in rank_rules
+            ]
+        for rank_index, rule in enumerate(rank_rules):
+            sort_chain.add_rank(
+                lambda schedule, index=rank_index: effect_scores[id(schedule)][
+                    index
+                ],
+                rule["metric"],
+            )
     results = sort_chain.evaluate()
 
     grouped_results: dict[tuple[tuple[str, str], ...], list[tuple[Schedule, list]]] = {}

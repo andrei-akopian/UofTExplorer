@@ -23,7 +23,7 @@ A graph visualizer tool for courses, programs, departments, and their requisites
 - **2D and 3D Graph Visualizations**: Explore colour-coded graph visualizations of courses and their relationships in 2D and 3D.
 - **Path Explorer Tool — Find Eligible Courses**: Discover what courses you become eligible to take based on the courses you have already completed.
 - **Path Explorer Tool — Course Planning Recommendations**: Find the optimal course combination to take in order to become eligible for a desired course.
-- **Scheduler**: Build conflict-free schedules from course section times and rank them with optional break preferences. A standalone Flask GUI and CLI are also available; see [`schedule_builder/README.md`](schedule_builder/README.md).
+- **Scheduler**: Build conflict-free schedules from course section times and combine schedule filters and rankings, including browser-side effects that update without another request. A standalone Flask GUI and CLI are also available; see [`schedule_builder/README.md`](schedule_builder/README.md).
 - **Live Graph Statistics**: View statistics about the graphs you generate.
 - **Global Statistics**: A report on computed statistics across the Faculty of Arts & Science at UofT.
 

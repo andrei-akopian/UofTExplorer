@@ -480,6 +480,7 @@ def scheduler_solve() -> ResponseReturnValue:
             request_data.get("postprocess", []),
             request_data.get("limit", 24),
             request_data.get("group_by", []),
+            engine_effects=request_data.get("engine_effects"),
         )
         return jsonify(result), 200
     except ValueError as e:

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -9,8 +10,40 @@ import {
 type SchedulerOptions = {
   data_files: Record<string, Record<string, string[]>>;
   postprocess: { name: string; label: string }[];
+  effect_catalog: EffectCatalog;
 };
 
+type EffectAction = "filter" | "rank";
+type EffectRule = {
+  action: EffectAction;
+  metric: string;
+  direction?: "asc" | "desc";
+  operator?: "gt" | "gte" | "lt" | "lte" | "eq" | "ne" | "in" | "not_in";
+  value?: number;
+  window_start?: number;
+  window_end?: number;
+  break_minutes?: number;
+  course?: string;
+  sections?: string[];
+};
+type EffectMetric = {
+  id: string;
+  label: string;
+  description: string;
+  kind: "number" | "sections";
+  supports_window: boolean;
+  supports_break_length: boolean;
+};
+type EffectTemplate = {
+  id: string;
+  label: string;
+  description: string;
+  rules: EffectRule[];
+};
+type EffectCatalog = {
+  metrics: EffectMetric[];
+  templates: EffectTemplate[];
+};
 type ScheduleResult = {
   index: number;
   assignment: { course: string; section: string }[];
@@ -82,6 +115,443 @@ function getDefaultGroupableCourses(courseKeys: string[]): string[] {
   );
 }
 
+function readEffectSections(
+  inputMode: "courses" | "json",
+  queryText: string,
+  selectedCourses: SelectedCourse[],
+): Record<string, string[]> {
+  if (inputMode === "courses") {
+    return Object.fromEntries(
+      selectedCourses.flatMap((course) =>
+        course.components.map((component) => [
+          component.key,
+          component.sections.map((section) => section.code),
+        ]),
+      ),
+    );
+  }
+
+  try {
+    const query: unknown = JSON.parse(queryText);
+    if (!isRecord(query)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(query).map(([course, sections]) => [
+        course,
+        Array.isArray(sections)
+          ? sections.flatMap((section) =>
+              typeof section === "string"
+                ? [section]
+                : isRecord(section) && typeof section.code === "string"
+                  ? [section.code]
+                  : [],
+            )
+          : [],
+      ]),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function keepValidSectionEffects(
+  rules: EffectRule[],
+  availableSections: Record<string, string[]>,
+): EffectRule[] {
+  return rules.filter((rule) => {
+    if (rule.metric !== "section_assignment") return true;
+    const sections = rule.sections;
+    return Boolean(
+      rule.course &&
+        sections?.length &&
+        sections.every((section) =>
+          availableSections[rule.course ?? ""]?.includes(section),
+        ),
+    );
+  });
+}
+
+function EffectEditor({
+  title,
+  description,
+  rules,
+  onChange,
+  catalog,
+  availableSections,
+}: {
+  title: string;
+  description: string;
+  rules: EffectRule[];
+  onChange: (rules: EffectRule[]) => void;
+  catalog: EffectCatalog;
+  availableSections: Record<string, string[]>;
+}) {
+  const idPrefix = title.toLowerCase().replace(/\s+/g, "-");
+  const metricFor = (rule: EffectRule) =>
+    catalog.metrics.find((metric) => metric.id === rule.metric) ??
+    catalog.metrics[0];
+  const appendTemplate = (templateId: string) => {
+    const template = catalog.templates.find(
+      (item) => item.id === templateId,
+    );
+    if (template) {
+      onChange([...rules, ...template.rules].slice(0, 24));
+    }
+  };
+  const hasSelectableSections = Object.values(availableSections).some(
+    (sections) => sections.length > 0,
+  );
+  const updateRule = (index: number, patch: Partial<EffectRule>) => {
+    onChange(
+      rules.map((rule, ruleIndex) =>
+        ruleIndex === index ? { ...rule, ...patch } : rule,
+      ),
+    );
+  };
+
+  return (
+    <fieldset className="border-border-panel mb-5 border-t pt-4">
+      <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        {title}
+        <InfoTip label={`About ${title.toLowerCase()}`}>
+          {description}
+        </InfoTip>
+      </legend>
+      <label className="sr-only" htmlFor={`${idPrefix}-template`}>
+        Add a preference template
+      </label>
+      <select
+        id={`${idPrefix}-template`}
+        value=""
+        onChange={(event) => appendTemplate(event.currentTarget.value)}
+        disabled={rules.length >= 24}
+        className="bg-input-bg border-input-border text-text-body mb-2 w-full rounded-md border px-2 py-1.5 text-xs"
+      >
+        <option value="">Add a preference template…</option>
+        {catalog.templates.map((template) => (
+          <option key={template.id} value={template.id}>
+            {template.label}
+          </option>
+        ))}
+      </select>
+
+      <div className="space-y-3">
+        {rules.map((rule, index) => {
+          const metric = metricFor(rule);
+          const courses = Object.keys(availableSections);
+          const currentCourse =
+            rule.course && availableSections[rule.course]
+              ? rule.course
+              : courses[0] ?? "";
+          const sections = availableSections[currentCourse] ?? [];
+          return (
+            <article
+              key={index}
+              className="border-border-panel bg-surface-1 rounded-md border p-2"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-text-muted text-xs">
+                  Preference {index + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange(rules.filter((_, ruleIndex) => ruleIndex !== index))
+                  }
+                  className="text-link rounded px-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  aria-label={`Remove preference ${index + 1}`}
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-text-muted col-span-2 text-xs">
+                  Measure
+                  <select
+                    value={metric.id}
+                    onChange={(event) => {
+                      const nextMetric = catalog.metrics.find(
+                        (item) => item.id === event.currentTarget.value,
+                      );
+                      if (!nextMetric) return;
+                      updateRule(index, {
+                        metric: nextMetric.id,
+                        action:
+                          nextMetric.kind === "sections" ? "filter" : rule.action,
+                        course: nextMetric.kind === "sections" ? currentCourse : undefined,
+                        sections:
+                          nextMetric.kind === "sections"
+                            ? availableSections[currentCourse]?.slice(0, 1) ?? []
+                            : undefined,
+                        operator:
+                          nextMetric.kind === "sections"
+                            ? "in"
+                            : rule.operator &&
+                                ["gt", "gte", "lt", "lte", "eq", "ne"].includes(
+                                  rule.operator,
+                                )
+                              ? rule.operator
+                              : "gte",
+                        value: nextMetric.kind === "number" ? 1 : undefined,
+                        direction: rule.direction ?? "asc",
+                        window_start: nextMetric.supports_window
+                          ? nextMetric.id === "lunch_break_days"
+                            ? 12
+                            : 9
+                          : undefined,
+                        window_end: nextMetric.supports_window
+                          ? nextMetric.id === "lunch_break_days"
+                            ? 15
+                            : 22
+                          : undefined,
+                        break_minutes: nextMetric.supports_break_length
+                          ? 60
+                          : undefined,
+                      });
+                    }}
+                    className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                  >
+                    {catalog.metrics.map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.id}
+                        disabled={
+                          item.kind === "sections" && !hasSelectableSections
+                        }
+                      >
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block">{metric.description}</span>
+                </label>
+                {metric.kind === "number" && (
+                  <>
+                    <label className="text-text-muted text-xs">
+                      Do
+                      <select
+                        value={rule.action}
+                        onChange={(event) =>
+                          updateRule(index, {
+                            action: event.currentTarget.value as EffectAction,
+                          })
+                        }
+                        className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                      >
+                        <option value="filter">Keep schedules where</option>
+                        <option value="rank">Rank by</option>
+                      </select>
+                    </label>
+                    {rule.action === "filter" ? (
+                      <label className="text-text-muted text-xs">
+                        Condition
+                        <select
+                          value={rule.operator ?? "gte"}
+                          onChange={(event) =>
+                            updateRule(index, {
+                              operator: event.currentTarget.value as EffectRule["operator"],
+                            })
+                          }
+                          className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                        >
+                          <option value="gte">at least</option>
+                          <option value="gt">more than</option>
+                          <option value="lte">at most</option>
+                          <option value="lt">less than</option>
+                          <option value="eq">exactly</option>
+                          <option value="ne">not exactly</option>
+                        </select>
+                      </label>
+                    ) : (
+                      <label className="text-text-muted text-xs">
+                        Order
+                        <select
+                          value={rule.direction ?? "asc"}
+                          onChange={(event) =>
+                            updateRule(index, {
+                              direction: event.currentTarget.value as "asc" | "desc",
+                            })
+                          }
+                          className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                        >
+                          <option value="asc">Lower first</option>
+                          <option value="desc">Higher first</option>
+                        </select>
+                      </label>
+                    )}
+                    {rule.action === "filter" && (
+                      <label className="text-text-muted col-span-2 text-xs">
+                        Amount
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={rule.value ?? 1}
+                          onChange={(event) =>
+                            updateRule(index, {
+                              value: Number(event.currentTarget.value),
+                            })
+                          }
+                          className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {metric.kind === "sections" && (
+                  <>
+                    <label className="text-text-muted col-span-2 text-xs">
+                      Course component
+                      <select
+                        value={currentCourse}
+                        onChange={(event) => {
+                          const course = event.currentTarget.value;
+                          updateRule(index, {
+                            course,
+                            sections: availableSections[course]?.slice(0, 1) ?? [],
+                          });
+                        }}
+                        className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                      >
+                        {courses.map((course) => (
+                          <option key={course} value={course}>
+                            {course}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-text-muted col-span-2 text-xs">
+                      {rule.operator === "not_in"
+                        ? "Sections to exclude"
+                        : "Keep sections"}
+                      <select
+                        multiple
+                        size={Math.min(Math.max(sections.length, 2), 5)}
+                        value={(rule.sections ?? []).filter((section) =>
+                          sections.includes(section),
+                        )}
+                        onChange={(event) =>
+                          updateRule(index, {
+                            sections: Array.from(
+                              event.currentTarget.selectedOptions,
+                              (option) => option.value,
+                            ),
+                          })
+                        }
+                        className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                      >
+                        {sections.map((section) => (
+                          <option key={section} value={section}>
+                            {section || "(no meeting)"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-text-muted col-span-2 flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={rule.operator === "not_in"}
+                        onChange={(event) =>
+                          updateRule(index, {
+                            operator: event.currentTarget.checked
+                              ? "not_in"
+                              : "in",
+                          })
+                        }
+                      />
+                      Exclude these sections instead
+                    </label>
+                  </>
+                )}
+                {metric.supports_window && (
+                  <>
+                    <label className="text-text-muted text-xs">
+                      From (hour)
+                      <input
+                        type="number"
+                        min="0"
+                        max="23"
+                        step="1"
+                        value={rule.window_start ?? 9}
+                        onChange={(event) =>
+                          updateRule(index, {
+                            window_start: Number(event.currentTarget.value),
+                          })
+                        }
+                        className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                      />
+                    </label>
+                    <label className="text-text-muted text-xs">
+                      Until (hour)
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        step="1"
+                        value={rule.window_end ?? 22}
+                        onChange={(event) =>
+                          updateRule(index, {
+                            window_end: Number(event.currentTarget.value),
+                          })
+                        }
+                        className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                      />
+                    </label>
+                  </>
+                )}
+                {metric.supports_break_length && (
+                  <label className="text-text-muted col-span-2 text-xs">
+                    Minimum break (minutes)
+                    <input
+                      type="number"
+                      min="10"
+                      max="720"
+                      step="10"
+                      value={rule.break_minutes ?? 60}
+                      onChange={(event) =>
+                        updateRule(index, {
+                          break_minutes: Number(event.currentTarget.value),
+                        })
+                      }
+                      className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
+                    />
+                  </label>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        disabled={rules.length >= 24 || catalog.metrics.length === 0}
+        onClick={() => {
+          const metric =
+            catalog.metrics.find((item) => item.id === "class_days") ??
+            catalog.metrics[0];
+          onChange([
+            ...rules,
+            {
+              action: "rank",
+              metric: metric.id,
+              direction: "asc",
+              operator: "gte",
+              value: 1,
+              window_start: metric.supports_window ? 9 : undefined,
+              window_end: metric.supports_window ? 22 : undefined,
+              break_minutes: metric.supports_break_length ? 60 : undefined,
+            },
+          ]);
+        }}
+        className="text-link mt-2 rounded text-xs font-semibold underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        Add a custom preference
+      </button>
+    </fieldset>
+  );
+}
+
 function getCourseHues(courseKeys: string[]): Record<string, number> {
   return Object.fromEntries(
     [...new Set(courseKeys)]
@@ -127,16 +597,6 @@ function InfoTip({
     </details>
   );
 }
-
-const PREFERENCE_LABELS: Record<string, string> = {
-  filter_in_lunch_break: "Require a one-hour lunch break each weekday",
-  maximize_day_breaks_duration: "Prefer longer uninterrupted free time",
-  minimize_day_breaks_chunks: "Prefer fewer separate gaps between classes",
-  filter_out_evening_CSC236G: "Avoid evening CSC236 sections",
-  filter_in_asif_MAT237Y: "Limit MAT237 to selected lecture sections",
-  maximize_lunch_breaks_passing:
-    "Prefer schedules with lunch breaks on more weekdays",
-};
 
 type FocusedSections = Record<string, string>;
 type FocusChange = (
@@ -272,6 +732,200 @@ function isSectionEnd(
       (position) => position.slot === slot + 1 && position.day === day,
     )
   );
+}
+
+type ClientScheduleFacts = {
+  occupied: boolean[][];
+  assignment: Record<string, string>;
+  slotsPerHour: number;
+  slotMinutes: number;
+};
+
+function createScheduleFacts(
+  schedule: ScheduleResult,
+  sectionCells: SectionCells,
+  slotMinutes: number,
+): ClientScheduleFacts {
+  const slotsPerHour = 60 / slotMinutes;
+  const occupied = Array.from({ length: DAYS.length }, () =>
+    Array.from({ length: 24 * slotsPerHour }, () => false),
+  );
+  const assignment: Record<string, string> = {};
+  schedule.assignment.forEach(({ course, section }) => {
+    assignment[course] = section;
+    (sectionCells[course]?.[section] ?? []).forEach(({ slot, day }) => {
+      if (occupied[day]?.[slot] !== undefined) {
+        occupied[day][slot] = true;
+      }
+    });
+  });
+  return { occupied, assignment, slotsPerHour, slotMinutes };
+}
+
+function maximumFreeRun(day: boolean[], start: number, end: number): number {
+  let longest = 0;
+  let current = 0;
+  day.slice(start, end).forEach((isOccupied) => {
+    current = isOccupied ? 0 : current + 1;
+    longest = Math.max(longest, current);
+  });
+  return longest;
+}
+
+function getLiveMetricValue(
+  facts: ClientScheduleFacts,
+  rule: EffectRule,
+): number | boolean {
+  if (rule.metric === "section_assignment") {
+    return (rule.sections ?? []).includes(
+      facts.assignment[rule.course ?? ""] ?? "",
+    );
+  }
+  if (rule.metric === "class_days") {
+    return facts.occupied.filter((day) => day.some(Boolean)).length;
+  }
+  if (rule.metric === "meal_break_windows") {
+    const requiredSlots = Math.ceil(
+      (rule.break_minutes ?? 60) / facts.slotMinutes,
+    );
+    return facts.occupied.reduce((total, day) => {
+      return (
+        total +
+        [[12, 15], [17, 20]].filter(
+          ([startHour, endHour]) =>
+            maximumFreeRun(
+              day,
+              startHour * facts.slotsPerHour,
+              endHour * facts.slotsPerHour,
+            ) >= requiredSlots,
+        ).length
+      );
+    }, 0);
+  }
+  if (rule.metric === "first_class_hour" || rule.metric === "last_class_hour") {
+    const times = facts.occupied.flatMap((day) => {
+      const first = day.findIndex(Boolean);
+      if (first < 0) return [];
+      let last = day.length - 1;
+      while (!day[last]) last -= 1;
+      return [
+        (rule.metric === "first_class_hour" ? first : last + 1) /
+          facts.slotsPerHour,
+      ];
+    });
+    return times.length
+      ? times.reduce((total, time) => total + time, 0) / times.length
+      : 0;
+  }
+
+  const startHour = rule.window_start ??
+    (rule.metric === "lunch_break_days" ? 12 : 9);
+  const endHour = rule.window_end ??
+    (rule.metric === "lunch_break_days" ? 15 : 22);
+  const start = startHour * facts.slotsPerHour;
+  const end = endHour * facts.slotsPerHour;
+  if (rule.metric === "lunch_break_days") {
+    const requiredSlots = Math.ceil(
+      (rule.break_minutes ?? 60) / facts.slotMinutes,
+    );
+    return facts.occupied.filter(
+      (day) => maximumFreeRun(day, start, end) >= requiredSlots,
+    ).length;
+  }
+  if (rule.metric === "longest_break_hours") {
+    return (
+      facts.occupied.reduce(
+        (total, day) => total + maximumFreeRun(day, start, end),
+        0,
+      ) /
+      facts.occupied.length /
+      facts.slotsPerHour
+    );
+  }
+
+  let total = 0;
+  let gaps = 0;
+  facts.occupied.forEach((day) => {
+    if (rule.metric === "break_chunks") {
+      let hasClass = false;
+      let inBreak = false;
+      for (let slot = start; slot < end; slot += 1) {
+        if (day[slot]) {
+          hasClass = true;
+          inBreak = false;
+        } else if (hasClass && !inBreak) {
+          gaps += 1;
+          inBreak = true;
+        }
+      }
+      return;
+    }
+    const active: number[] = [];
+    for (let slot = start; slot < end; slot += 1) {
+      if (day[slot]) active.push(slot);
+    }
+    if (active.length < 2) return;
+    if (rule.metric === "free_hours") {
+      for (let slot = active[0]; slot <= active[active.length - 1]; slot += 1) {
+        if (!day[slot]) total += 1;
+      }
+      return;
+    }
+    let inGap = false;
+    for (let slot = active[0]; slot <= active[active.length - 1]; slot += 1) {
+      if (day[slot]) {
+        inGap = false;
+      } else if (!inGap) {
+        gaps += 1;
+        inGap = true;
+      }
+    }
+  });
+  return rule.metric === "free_hours" ? total / facts.slotsPerHour : gaps;
+}
+
+function liveRuleMatches(
+  facts: ClientScheduleFacts,
+  rule: EffectRule,
+): boolean {
+  const value = getLiveMetricValue(facts, rule);
+  if (rule.metric === "section_assignment") {
+    return rule.operator === "not_in" ? !value : Boolean(value);
+  }
+  const numericValue = Number(value);
+  const target = rule.value ?? 0;
+  switch (rule.operator ?? "gte") {
+    case "gt":
+      return numericValue > target;
+    case "gte":
+      return numericValue >= target;
+    case "lt":
+      return numericValue < target;
+    case "lte":
+      return numericValue <= target;
+    case "eq":
+      return numericValue === target;
+    case "ne":
+      return numericValue !== target;
+    default:
+      return true;
+  }
+}
+
+function compareLiveRank(
+  left: ClientScheduleFacts,
+  right: ClientScheduleFacts,
+  rules: EffectRule[],
+): number {
+  for (const rule of rules) {
+    const leftValue = Number(getLiveMetricValue(left, rule));
+    const rightValue = Number(getLiveMetricValue(right, rule));
+    if (leftValue !== rightValue) {
+      const order = rule.direction === "desc" ? -1 : 1;
+      return (leftValue - rightValue) * order;
+    }
+  }
+  return 0;
 }
 
 function ScheduleGroupCard({
@@ -726,7 +1380,8 @@ export default function Scheduler() {
   const [loadingCourseCode, setLoadingCourseCode] = useState("");
   const [isRefreshingCourses, setIsRefreshingCourses] = useState(false);
   const [groupableCourses, setGroupableCourses] = useState<string[]>([]);
-  const [selectedPostprocess, setSelectedPostprocess] = useState<string[]>([]);
+  const [engineEffects, setEngineEffects] = useState<EffectRule[]>([]);
+  const [liveEffects, setLiveEffects] = useState<EffectRule[]>([]);
   const [limit, setLimit] = useState("24");
   const [result, setResult] = useState<SolveResponse | null>(null);
   const [focusedSections, setFocusedSections] = useState<
@@ -748,6 +1403,11 @@ export default function Scheduler() {
     ]),
   );
   const courseHues = getCourseHues(courseKeys);
+  const availableEffectSections = readEffectSections(
+    inputMode,
+    queryText,
+    selectedCourses,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -918,9 +1578,14 @@ export default function Scheduler() {
         refreshedCourses.push(await loadCourseOfferings(course.code, session));
       }
       setSelectedCourses(refreshedCourses);
+      const sections = readEffectSections("courses", "", refreshedCourses);
+      setEngineEffects((rules) => keepValidSectionEffects(rules, sections));
+      setLiveEffects((rules) => keepValidSectionEffects(rules, sections));
     } catch (refreshError) {
       setSelectedCourses([]);
       setGroupableCourses([]);
+      setEngineEffects((rules) => keepValidSectionEffects(rules, {}));
+      setLiveEffects((rules) => keepValidSectionEffects(rules, {}));
       setCourseError(
         refreshError instanceof Error
           ? `${refreshError.message} Re-add courses for the selected term.`
@@ -940,7 +1605,18 @@ export default function Scheduler() {
         course.components.map((component) => component.key),
       ),
     );
+    const availableSections = readEffectSections(
+      "courses",
+      "",
+      remainingCourses,
+    );
     setSelectedCourses(remainingCourses);
+    setEngineEffects((rules) =>
+      keepValidSectionEffects(rules, availableSections),
+    );
+    setLiveEffects((rules) =>
+      keepValidSectionEffects(rules, availableSections),
+    );
     setGroupableCourses((selected) =>
       selected.filter((course) => remainingKeys.has(course)),
     );
@@ -983,13 +1659,7 @@ export default function Scheduler() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query,
-          postprocess: selectedPostprocess.filter(
-            (name) =>
-              inputMode === "json" ||
-              !["filter_out_evening_CSC236G", "filter_in_asif_MAT237Y"].includes(
-                name,
-              ),
-          ),
+          engine_effects: engineEffects,
           limit: Number(limit),
           group_by: groupableCourses.filter((course) =>
             queryKeys.includes(course),
@@ -1029,6 +1699,13 @@ export default function Scheduler() {
     setFocusedSections({});
     const nextKeys = parseCourseKeys(value);
     if (nextKeys) {
+      const availableSections = readEffectSections("json", value, []);
+      setEngineEffects((rules) =>
+        keepValidSectionEffects(rules, availableSections),
+      );
+      setLiveEffects((rules) =>
+        keepValidSectionEffects(rules, availableSections),
+      );
       setGroupableCourses((selected) => {
         const retained = selected.filter((course) => nextKeys.includes(course));
         const defaults = getDefaultGroupableCourses(nextKeys).filter(
@@ -1046,6 +1723,17 @@ export default function Scheduler() {
     setIsSearchingCourses(false);
     setResult(null);
     setFocusedSections({});
+    const availableSections = readEffectSections(
+      mode,
+      queryText,
+      selectedCourses,
+    );
+    setEngineEffects((rules) =>
+      keepValidSectionEffects(rules, availableSections),
+    );
+    setLiveEffects((rules) =>
+      keepValidSectionEffects(rules, availableSections),
+    );
     if (mode === "courses") {
       const keys = selectedCourses.flatMap((course) =>
         course.components.map((component) => component.key),
@@ -1056,27 +1744,11 @@ export default function Scheduler() {
           (course) => !selected.includes(course),
         ),
       ]);
-      setSelectedPostprocess((selected) =>
-        selected.filter(
-          (name) =>
-            !["filter_out_evening_CSC236G", "filter_in_asif_MAT237Y"].includes(
-              name,
-            ),
-        ),
-      );
     } else {
       const keys = parseCourseKeys(queryText) ?? [];
       setGroupableCourses(getDefaultGroupableCourses(keys));
     }
   };
-  const postprocessOptions =
-    options?.postprocess.filter(
-      ({ name }) =>
-        inputMode === "json" ||
-        !["filter_out_evening_CSC236G", "filter_in_asif_MAT237Y"].includes(
-          name,
-        ),
-    ) ?? [];
   const isBuildDisabled =
     isBuilding ||
     !options ||
@@ -1113,6 +1785,53 @@ export default function Scheduler() {
       return next;
     });
   };
+
+  const visibleGroups = useMemo(() => {
+    if (!result) return [];
+    const metricCache = new Map<ScheduleResult, ClientScheduleFacts>();
+    const factsFor = (schedule: ScheduleResult) => {
+      let facts = metricCache.get(schedule);
+      if (!facts) {
+        facts = createScheduleFacts(
+          schedule,
+          result.section_cells,
+          result.slot_minutes,
+        );
+        metricCache.set(schedule, facts);
+      }
+      return facts;
+    };
+    const filters = liveEffects.filter((rule) => rule.action === "filter");
+    const rankings = liveEffects.filter((rule) => rule.action === "rank");
+    const groups = result.groups
+      .map((group) => ({
+        ...group,
+        variants: group.variants
+          .filter((schedule) => {
+            const facts = factsFor(schedule);
+            return filters.every((rule) => liveRuleMatches(facts, rule));
+          })
+          .sort((left, right) =>
+            compareLiveRank(factsFor(left), factsFor(right), rankings),
+          ),
+      }))
+      .filter((group) => group.variants.length > 0);
+    if (rankings.length > 0) {
+      groups.sort(
+        (left, right) =>
+          compareLiveRank(
+            factsFor(left.variants[0]),
+            factsFor(right.variants[0]),
+            rankings,
+          ) || left.index - right.index,
+      );
+    }
+    return groups;
+  }, [liveEffects, result]);
+  const visibleScheduleCount = visibleGroups.reduce(
+    (count, group) => count + group.variants.length,
+    0,
+  );
 
   return (
     <div className="bg-page-bg text-text-body min-h-full px-4 py-6 font-sans sm:px-6">
@@ -1494,37 +2213,16 @@ export default function Scheduler() {
               )}
             </fieldset>
 
-            <fieldset className="border-border-panel mb-5 border-t pt-4">
-              <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                What matters to you?
-                <InfoTip label="About schedule preferences">
-                  These preferences remove or prioritize possible timetables.
-                  Some preferences are available only for manual schedules.
-                </InfoTip>
-              </legend>
-              {postprocessOptions.map(({ name, label }) => (
-                <label
-                  key={name}
-                  className="text-text-secondary flex items-center gap-2 py-1.5 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedPostprocess.includes(name)}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked;
-                      setResult(null);
-                      setFocusedSections({});
-                      setSelectedPostprocess((selected) =>
-                        checked
-                          ? [...selected, name]
-                          : selected.filter((item) => item !== name),
-                      );
-                    }}
-                  />
-                  {PREFERENCE_LABELS[name] ?? label}
-                </label>
-              ))}
-            </fieldset>
+            {options && (
+              <EffectEditor
+                title="Engine preferences"
+                description="These filters and rankings are used when you build schedules. Filters run during the search so rejected schedules do not use the result limit. Add several rules to combine preferences."
+                rules={engineEffects}
+                onChange={setEngineEffects}
+                catalog={options.effect_catalog}
+                availableSections={availableEffectSections}
+              />
+            )}
 
             <div className="flex items-end justify-between gap-3">
               <div className="text-text-muted text-sm">
@@ -1577,37 +2275,54 @@ export default function Scheduler() {
             )}
             {result ? (
               <>
+                {options && (
+                  <div className="border-border-panel bg-panel-bg shadow-card mb-4 rounded-xl border p-4">
+                    <EffectEditor
+                      title="Live preferences"
+                      description="These rules update the schedules already returned by the engine. They do not send another request, and can only affect schedules included in the current results."
+                      rules={liveEffects}
+                      onChange={setLiveEffects}
+                      catalog={options.effect_catalog}
+                      availableSections={availableEffectSections}
+                    />
+                  </div>
+                )}
                 <p className="text-text-muted mb-4 text-sm">
-                  {result.count > result.groups.length ? (
+                  {visibleGroups.length > 0 &&
+                  result.count > visibleGroups.length ? (
                     <>
-                      Showing {result.groups.length} of {result.count} schedule
+                      Showing {visibleGroups.length} of {result.count} schedule
                       options
                     </>
                   ) : (
                     <>
-                      {result.count} schedule option
-                      {result.count === 1 ? "" : "s"}
+                      {visibleGroups.length} schedule option
+                      {visibleGroups.length === 1 ? "" : "s"}
                     </>
                   )}{" "}
-                  across {result.schedule_count} possible timetable
-                  {result.schedule_count === 1 ? "" : "s"}.
+                  across {visibleScheduleCount} returned timetable
+                  {visibleScheduleCount === 1 ? "" : "s"}.
+                  {liveEffects.length > 0 &&
+                    " Live preferences only affect schedules returned in this search."}
                 </p>
                 {result.truncated && (
                   <p
                     role="alert"
                     className="border-warning-border bg-warning-bg text-warning-text mb-4 rounded-lg border p-3 text-sm"
                   >
-                    Search reached the 10,000-timetable safety limit. These
-                    results may be incomplete; remove courses or narrow the
-                    section choices for a more complete search.
+                    Search reached a safety limit. These results may be
+                    incomplete; remove courses or narrow the section choices
+                    for a more complete search.
                   </p>
                 )}
-                {result.groups.length === 0 ? (
+                {visibleGroups.length === 0 ? (
                   <div className="border-border-panel bg-panel-bg rounded-xl border p-6">
-                    No conflict-free schedules match these course sections.
+                    {result.groups.length === 0
+                      ? "No conflict-free schedules match these course sections."
+                      : "No returned schedules match the live preferences. Adjust or clear those rules."}
                   </div>
                 ) : (
-                  result.groups.map((group) => (
+                  visibleGroups.map((group) => (
                     <ScheduleGroupCard
                       key={group.index}
                       group={group}
