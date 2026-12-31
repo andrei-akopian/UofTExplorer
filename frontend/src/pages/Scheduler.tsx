@@ -1226,6 +1226,7 @@ function VariantInspectionDialog({
                         >
                           <ScheduleVariantPreview
                             variant={variant}
+                            groupIndex={groupIndex}
                             courseHues={courseHues}
                             courseLabels={courseLabels}
                             sectionCells={sectionCells}
@@ -1273,14 +1274,252 @@ function VariantInspectionDialog({
   );
 }
 
+function escapeXml(value: string): string {
+  return value.replace(/[<>&"']/g, (character) => {
+    switch (character) {
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case "&":
+        return "&amp;";
+      case '"':
+        return "&quot;";
+      default:
+        return "&apos;";
+    }
+  });
+}
+
+function createScheduleSvg(
+  variant: ScheduleResult,
+  groupIndex: number,
+  courseHues: Record<string, number>,
+  courseLabels: Record<string, string>,
+  sectionCells: SectionCells,
+  slotMinutes: number,
+): { markup: string; width: number; height: number } {
+  const rows = getScheduleRows([variant], variant, sectionCells, slotMinutes);
+  const width = 1200;
+  const timeColumnWidth = 78;
+  const rightPadding = 20;
+  const dayColumnWidth =
+    (width - timeColumnWidth - rightPadding) / DAYS.length;
+  const headerHeight = 104;
+  const rowHeight = slotMinutes === 60 ? 30 : 8;
+  const height = headerHeight + rows.length * rowHeight + 20;
+  const rowIndexBySlot = new Map(
+    rows.map((row, index) => [row.slot, index]),
+  );
+  const courseSummary = variant.assignment
+    .map(
+      ({ course, section }) =>
+        `${courseLabels[course] ?? course}: ${section || "(no meeting)"}`,
+    )
+    .join(" · ");
+  const lines: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
+    `<text x="20" y="38" fill="#1f2933" font-family="Arial, sans-serif" font-size="24" font-weight="700">Schedule option ${groupIndex} · possibility ${variant.index}</text>`,
+  ];
+  if (courseSummary) {
+    lines.push(
+      `<text x="20" y="62" fill="#42516d" font-family="Arial, sans-serif" font-size="12" textLength="${width - 40}" lengthAdjust="spacingAndGlyphs">${escapeXml(courseSummary)}</text>`,
+    );
+  }
+
+  DAYS.forEach((day, dayIndex) => {
+    const x = timeColumnWidth + dayIndex * dayColumnWidth;
+    lines.push(
+      `<text x="${x + dayColumnWidth / 2}" y="91" text-anchor="middle" fill="#1f2933" font-family="Arial, sans-serif" font-size="14" font-weight="700">${day}</text>`,
+      `<line x1="${x}" y1="${headerHeight}" x2="${x}" y2="${height - 20}" stroke="#d2daea"/>`,
+    );
+  });
+  lines.push(
+    `<line x1="${width - rightPadding}" y1="${headerHeight}" x2="${width - rightPadding}" y2="${height - 20}" stroke="#d2daea"/>`,
+  );
+
+  rows.forEach((row, rowIndex) => {
+    const y = headerHeight + rowIndex * rowHeight;
+    const stroke = row.hourTick ? "#a8b4c7" : "#e4e9f0";
+    lines.push(
+      `<line x1="${timeColumnWidth}" y1="${y}" x2="${width - rightPadding}" y2="${y}" stroke="${stroke}"/>`,
+    );
+    if (row.hourTick) {
+      lines.push(
+        `<text x="${timeColumnWidth - 10}" y="${y + 13}" text-anchor="end" fill="#42516d" font-family="Arial, sans-serif" font-size="11">${row.time}</text>`,
+      );
+    }
+  });
+  lines.push(
+    `<line x1="${timeColumnWidth}" y1="${height - 20}" x2="${width - rightPadding}" y2="${height - 20}" stroke="#a8b4c7"/>`,
+  );
+
+  variant.assignment.forEach(({ course, section }) => {
+    const positionsByDay = new Map<number, number[]>();
+    (sectionCells[course]?.[section] ?? []).forEach(({ day, slot }) => {
+      const slots = positionsByDay.get(day) ?? [];
+      slots.push(slot);
+      positionsByDay.set(day, slots);
+    });
+
+    positionsByDay.forEach((slots, day) => {
+      const orderedSlots = [...new Set(slots)].sort(
+        (left, right) => left - right,
+      );
+      if (orderedSlots.length === 0) {
+        return;
+      }
+      let start = orderedSlots[0];
+      let previous = start;
+      const addBlock = (firstSlot: number, lastSlot: number) => {
+        const firstRow = rowIndexBySlot.get(firstSlot);
+        if (firstRow === undefined) {
+          return;
+        }
+        const x = timeColumnWidth + day * dayColumnWidth + 4;
+        const y = headerHeight + firstRow * rowHeight + 1;
+        const blockHeight = (lastSlot - firstSlot + 1) * rowHeight - 2;
+        const hue = courseHues[course] ?? 0;
+        const title = `${courseLabels[course] ?? course} - ${section || "(no meeting)"}`;
+        const label = courseLabels[course] ?? course;
+        lines.push(
+          `<g><title>${escapeXml(title)}</title><rect x="${x}" y="${y}" width="${dayColumnWidth - 8}" height="${blockHeight}" rx="5" fill="hsl(${hue}, 78%, 91%)" stroke="hsl(${hue}, 58%, 58%)"/>`,
+        );
+        if (blockHeight >= 18) {
+          lines.push(
+            `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + 15}" text-anchor="middle" textLength="${dayColumnWidth - 20}" lengthAdjust="spacingAndGlyphs" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="12" font-weight="700">${escapeXml(label)}</text>`,
+          );
+        }
+        if (blockHeight >= 32) {
+          lines.push(
+            `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + blockHeight - 5}" text-anchor="middle" textLength="${dayColumnWidth - 20}" lengthAdjust="spacingAndGlyphs" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="10">${escapeXml(section || "(no meeting)")}</text>`,
+          );
+        }
+        lines.push("</g>");
+      };
+
+      orderedSlots.slice(1).forEach((slot) => {
+        if (slot !== previous + 1) {
+          addBlock(start, previous);
+          start = slot;
+        }
+        previous = slot;
+      });
+      addBlock(start, previous);
+    });
+  });
+
+  lines.push("</svg>");
+  return { markup: lines.join(""), width, height };
+}
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function downloadSchedulePng(
+  markup: string,
+  width: number,
+  height: number,
+  filename: string,
+) {
+  const svgUrl = URL.createObjectURL(
+    new Blob([markup], { type: "image/svg+xml;charset=utf-8" }),
+  );
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () =>
+        reject(new Error("Could not render the schedule image."));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Your browser could not create the schedule image.");
+    }
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const png = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error("Your browser could not encode the schedule image."));
+        }
+      }, "image/png");
+    });
+    triggerDownload(png, filename);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}
+
+function printSchedulePdf(markup: string) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    throw new Error("Allow pop-ups to open the print view and save a PDF.");
+  }
+  printWindow.opener = null;
+  const html = `<!doctype html>
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <title>UofTExplorer schedule</title>
+        <style>
+          @page { size: landscape; margin: 12mm; }
+          body { margin: 0; font-family: Arial, sans-serif; }
+          svg { display: block; width: 100%; height: auto; }
+        </style>
+      </head>
+      <body>${markup}</body>
+    </html>`;
+  const printUrl = URL.createObjectURL(
+    new Blob([html], { type: "text/html;charset=utf-8" }),
+  );
+  printWindow.addEventListener(
+    "load",
+    () => {
+      printWindow.focus();
+      printWindow.addEventListener(
+        "afterprint",
+        () => {
+          URL.revokeObjectURL(printUrl);
+          printWindow.close();
+        },
+        { once: true },
+      );
+      printWindow.print();
+    },
+    { once: true },
+  );
+  printWindow.location.href = printUrl;
+}
+
 function ScheduleVariantPreview({
   variant,
+  groupIndex,
   courseHues,
   courseLabels,
   sectionCells,
   slotMinutes,
 }: {
   variant: ScheduleResult;
+  groupIndex: number;
   courseHues: Record<string, number>;
   courseLabels: Record<string, string>;
   sectionCells: SectionCells;
@@ -1288,9 +1527,77 @@ function ScheduleVariantPreview({
 }) {
   const rows = getScheduleRows([variant], variant, sectionCells, slotMinutes);
   const rowHeight = slotMinutes === 60 ? 22 : 12;
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const filename = `scheduler-option-${groupIndex}-possibility-${variant.index}`;
+  const createExport = () =>
+    createScheduleSvg(
+      variant,
+      groupIndex,
+      courseHues,
+      courseLabels,
+      sectionCells,
+      slotMinutes,
+    );
+  const handlePngExport = async () => {
+    setIsExporting(true);
+    setExportError("");
+    try {
+      const { markup, width, height } = createExport();
+      await downloadSchedulePng(markup, width, height, `${filename}.png`);
+    } catch (exportFailure) {
+      setExportError(
+        exportFailure instanceof Error
+          ? exportFailure.message
+          : "Could not export the schedule image.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+  const handlePdfExport = () => {
+    setExportError("");
+    try {
+      printSchedulePdf(createExport().markup);
+    } catch (exportFailure) {
+      setExportError(
+        exportFailure instanceof Error
+          ? exportFailure.message
+          : "Could not open the print view.",
+      );
+    }
+  };
 
   return (
-    <div className="border-border-panel bg-panel-bg max-h-[26rem] overflow-auto rounded-md border">
+    <section className="border-border-panel bg-panel-bg rounded-md border p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-text-secondary text-sm font-semibold">
+          Preview — possibility {variant.index}
+        </h3>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={handlePngExport}
+            className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1 disabled:opacity-50"
+          >
+            {isExporting ? "Creating image…" : "Download PNG"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePdfExport}
+            className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1"
+          >
+            Print / Save PDF
+          </button>
+        </div>
+      </div>
+      {exportError && (
+        <p role="alert" className="text-error mb-2 text-xs">
+          {exportError}
+        </p>
+      )}
+      <div className="border-border-panel max-h-[26rem] overflow-auto rounded-md border">
       <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
         <thead className="bg-surface-1 text-text-secondary sticky top-0">
           <tr>
@@ -1347,6 +1654,7 @@ function ScheduleVariantPreview({
         </tbody>
       </table>
     </div>
+    </section>
   );
 }
 
