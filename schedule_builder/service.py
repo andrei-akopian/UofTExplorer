@@ -495,12 +495,14 @@ def _get_section_cells(
 def _schedule_payload(
     schedule: Schedule,
     index: int,
+    engine_rank: int,
     scores: list[Any],
     filter_stats: list[float | bool],
 ) -> dict:
 
     return {
         "index": index,
+        "engine_rank": engine_rank,
         "assignment": [
             {"course": course, "section": section.name}
             for course, section in schedule.assignment.items()
@@ -607,14 +609,18 @@ def solve_schedule(
                 effect_value_from_facts(facts, rule) for rule in engine_filters
             ]
 
-    grouped_results: dict[tuple[tuple[str, str], ...], list[tuple[Schedule, list]]] = {}
-    for schedule, scores in results:
+    grouped_results: dict[
+        tuple[tuple[str, str], ...], list[tuple[Schedule, list, int]]
+    ] = {}
+    for engine_rank, (schedule, scores) in enumerate(results, start=1):
         stable_sections = tuple(
             (course, schedule.assignment[course].name)
             for course in validated_query
             if course not in groupable_courses
         )
-        grouped_results.setdefault(stable_sections, []).append((schedule, scores))
+        grouped_results.setdefault(stable_sections, []).append(
+            (schedule, scores, engine_rank)
+        )
 
     groups = []
     ranked_groups = sorted(
@@ -636,10 +642,11 @@ def solve_schedule(
                     _schedule_payload(
                         schedule,
                         variant_index,
+                        engine_rank,
                         scores,
                         filter_stats_by_schedule.get(id(schedule), []),
                     )
-                    for variant_index, (schedule, scores) in enumerate(
+                    for variant_index, (schedule, scores, engine_rank) in enumerate(
                         variants, start=1
                     )
                 ],

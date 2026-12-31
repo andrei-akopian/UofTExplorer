@@ -74,6 +74,7 @@ const CUSTOM_EFFECT_TEMPLATES: EffectTemplate[] = [
 ];
 type ScheduleResult = {
   index: number;
+  engine_rank?: number;
   assignment: { course: string; section: string }[];
   scores: (number | string | boolean)[];
   filter_stats?: (number | string | boolean)[];
@@ -1097,7 +1098,10 @@ function VariantInspectionDialog({
   const metricById = new Map(metrics.map((metric) => [metric.id, metric]));
   const orderedVariants =
     rankingRules.length > 0
-      ? [...variants].sort((left, right) => left.index - right.index)
+      ? [...variants].sort(
+          (left, right) =>
+            (left.engine_rank ?? left.index) - (right.engine_rank ?? right.index),
+        )
       : variants;
   const pageCount = Math.max(1, Math.ceil(orderedVariants.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
@@ -1250,7 +1254,7 @@ function VariantInspectionDialog({
                     <tr className="even:bg-surface-1/60 align-top">
                       <th className="border-border-panel border-b px-3 py-2 font-medium">
                         {rankingRules.length > 0
-                          ? `#${variant.index}`
+                          ? `#${variant.engine_rank ?? variant.index}`
                           : liveRanked
                             ? `#${currentPage * pageSize + pageIndex + 1}`
                             : `Possibility ${variant.index}`}
