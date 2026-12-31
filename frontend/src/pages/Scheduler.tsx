@@ -2,6 +2,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
   type CSSProperties,
   type FormEvent,
   type ReactNode,
@@ -67,6 +68,7 @@ type SolveResponse = {
   truncated: boolean;
   slot_minutes: number;
   groupable_courses: string[];
+  ranking_rules: EffectRule[];
   section_cells: SectionCells;
   groups: ScheduleGroup[];
 };
@@ -958,12 +960,227 @@ function compareLiveRank(
   return 0;
 }
 
+function VariantInspectionDialog({
+  groupIndex,
+  variants,
+  courseHues,
+  courseLabels,
+  rankingRules,
+  metrics,
+  liveRanked,
+  onClose,
+}: {
+  groupIndex: number;
+  variants: ScheduleResult[];
+  courseHues: Record<string, number>;
+  courseLabels: Record<string, string>;
+  rankingRules: EffectRule[];
+  metrics: EffectMetric[];
+  liveRanked: boolean;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState(0);
+  const pageSize = 25;
+  const metricById = new Map(metrics.map((metric) => [metric.id, metric]));
+  const orderedVariants =
+    rankingRules.length > 0
+      ? [...variants].sort((left, right) => left.index - right.index)
+      : variants;
+  const pageCount = Math.max(1, Math.ceil(orderedVariants.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageVariants = orderedVariants.slice(
+    currentPage * pageSize,
+    (currentPage + 1) * pageSize,
+  );
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          dialogRef.current?.close();
+        }
+      }}
+      className="bg-panel-bg text-text-body border-border-panel max-h-[90dvh] w-[min(96vw,80rem)] max-w-none overflow-hidden rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
+    >
+      <div className="flex max-h-[90dvh] flex-col">
+        <header className="border-border-panel flex items-start justify-between gap-4 border-b p-4">
+          <div>
+            <h2 className="text-lg font-semibold">
+              Possibilities for schedule option {groupIndex}
+            </h2>
+            <p className="text-text-muted mt-1 text-sm">
+              {variants.length} possibilities match the current section choices
+              and live filters.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Close possibilities"
+            className="border-input-border rounded border px-2 py-1 text-sm hover:bg-surface-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            Close
+          </button>
+        </header>
+        {rankingRules.length > 0 ? (
+          <p className="text-text-muted px-4 pt-3 text-xs">
+            Scores show the actual metric values; each column indicates whether
+            higher or lower is preferred. Rows are in engine ranking order.
+          </p>
+        ) : (
+          <p className="text-text-muted px-4 pt-3 text-xs">
+            No engine ranking preferences were active when these schedules
+            were built.
+            {liveRanked ? " Rows follow the current live ranking." : ""}
+          </p>
+        )}
+        <div className="overflow-auto p-4">
+          <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+            <thead className="bg-surface-1">
+              <tr>
+                <th className="border-border-panel sticky top-0 border-b px-3 py-2">
+                  {rankingRules.length > 0
+                    ? "Engine rank"
+                    : liveRanked
+                      ? "Live order"
+                      : "Possibility"}
+                </th>
+                <th className="border-border-panel sticky top-0 border-b px-3 py-2">
+                  Sections
+                </th>
+                {rankingRules.map((rule, ruleIndex) => {
+                  const metric = metricById.get(rule.metric);
+                  const qualifiers = [
+                    rule.window_start !== undefined &&
+                    rule.window_end !== undefined
+                      ? `${rule.window_start}:00–${rule.window_end}:00`
+                      : "",
+                    rule.break_minutes !== undefined
+                      ? `${rule.break_minutes}-minute break`
+                      : "",
+                  ].filter(Boolean);
+                  const label = [
+                    metric?.label ?? rule.metric,
+                    ...qualifiers,
+                  ].join(" · ");
+                  return (
+                    <th
+                      key={`${rule.metric}-${ruleIndex}`}
+                      title={metric?.description}
+                      className="border-border-panel sticky top-0 border-b px-3 py-2"
+                    >
+                      {label}
+                      <span className="text-text-muted mt-0.5 block text-[11px] font-normal">
+                        {rule.direction === "desc"
+                          ? "Higher is better"
+                          : "Lower is better"}
+                      </span>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {pageVariants.map((variant, pageIndex) => (
+                <tr
+                  key={variant.index}
+                  className="even:bg-surface-1/60 align-top"
+                >
+                  <th className="border-border-panel border-b px-3 py-2 font-medium">
+                    {rankingRules.length > 0
+                      ? `#${variant.index}`
+                      : liveRanked
+                        ? `#${currentPage * pageSize + pageIndex + 1}`
+                        : `Possibility ${variant.index}`}
+                  </th>
+                  <td className="border-border-panel border-b px-3 py-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {variant.assignment.map(({ course, section }) => (
+                        <span
+                          key={course}
+                          style={getCourseStyle(course, courseHues)}
+                          className="scheduler-course-block rounded px-1.5 py-0.5 text-xs"
+                        >
+                          <strong>{courseLabels[course] ?? course}</strong>{" "}
+                          {section || "(no meeting)"}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  {rankingRules.map((rule, ruleIndex) => {
+                    const score = variant.scores[ruleIndex];
+                    const metricValue =
+                      typeof score === "number" &&
+                      rule.direction === "desc"
+                        ? -score
+                        : score;
+                    return (
+                      <td
+                        key={`${rule.metric}-${ruleIndex}`}
+                        className="border-border-panel border-b px-3 py-2 tabular-nums"
+                      >
+                        {typeof metricValue === "number"
+                          ? metricValue.toLocaleString(undefined, {
+                              maximumFractionDigits: 2,
+                            })
+                          : (metricValue ?? "—")}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <footer className="border-border-panel flex items-center justify-between gap-3 border-t px-4 py-3 text-sm">
+          <span className="text-text-muted">
+            {orderedVariants.length === 0
+              ? "No possibilities"
+              : `Showing ${currentPage * pageSize + 1}–${Math.min(
+                  (currentPage + 1) * pageSize,
+                  orderedVariants.length,
+                )} of ${orderedVariants.length}`}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={currentPage === 0}
+              onClick={() => setPage(currentPage - 1)}
+              className="border-input-border rounded border px-2 py-1 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={currentPage >= pageCount - 1}
+              onClick={() => setPage(currentPage + 1)}
+              className="border-input-border rounded border px-2 py-1 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+  );
+}
+
 function ScheduleGroupCard({
   group,
   groupableCourses,
   courseHues,
   sectionCells,
   courseLabels,
+  rankingRules,
+  effectMetrics,
+  liveRanked,
   focusedSections,
   onFocusChange,
   slotMinutes,
@@ -973,10 +1190,14 @@ function ScheduleGroupCard({
   courseHues: Record<string, number>;
   sectionCells: SectionCells;
   courseLabels: Record<string, string>;
+  rankingRules: EffectRule[];
+  effectMetrics: EffectMetric[];
+  liveRanked: boolean;
   focusedSections: FocusedSections;
   onFocusChange: FocusChange;
   slotMinutes: number;
 }) {
+  const [inspectOpen, setInspectOpen] = useState(false);
   const matchingVariants = group.variants.filter((variant) =>
     Object.entries(focusedSections).every(([course, section]) =>
       variant.assignment.some(
@@ -1083,10 +1304,23 @@ function ScheduleGroupCard({
       <div className="border-border-panel flex flex-col gap-2 border-b p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Schedule option {group.index}</h2>
-          <span className="text-text-muted text-sm">
-            {matchingVariants.length} possible timetable
-            {matchingVariants.length === 1 ? "" : "s"}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-text-muted text-sm">
+              {matchingVariants.length} possible timetable
+              {matchingVariants.length === 1 ? "" : "s"}
+            </span>
+            <button
+              type="button"
+              disabled={matchingVariants.length === 0}
+              aria-haspopup="dialog"
+              onClick={() => setInspectOpen(true)}
+              className="text-link hover:text-link-hover rounded text-sm font-medium underline disabled:opacity-50"
+            >
+              {rankingRules.length > 0
+                ? "Inspect rankings"
+                : "Inspect possibilities"}
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {fixedAssignments.map(({ course, section }) => {
@@ -1391,6 +1625,18 @@ function ScheduleGroupCard({
           </tbody>
         </table>
       </div>
+      {inspectOpen && (
+        <VariantInspectionDialog
+          groupIndex={group.index}
+          variants={matchingVariants}
+          courseHues={courseHues}
+          courseLabels={courseLabels}
+          rankingRules={rankingRules}
+          metrics={effectMetrics}
+          liveRanked={liveRanked}
+          onClose={() => setInspectOpen(false)}
+        />
+      )}
     </article>
   );
 }
@@ -2473,6 +2719,11 @@ export default function Scheduler() {
                       courseHues={courseHues}
                       sectionCells={result.section_cells}
                       courseLabels={courseLabels}
+                      rankingRules={result.ranking_rules}
+                      effectMetrics={options?.effect_catalog.metrics ?? []}
+                      liveRanked={liveEffects.some(
+                        (rule) => rule.action === "rank",
+                      )}
                       focusedSections={focusedSections[group.index] ?? {}}
                       onFocusChange={updateFocusedSection}
                       slotMinutes={result.slot_minutes}

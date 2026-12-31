@@ -602,9 +602,11 @@ def solve_schedule(
         grouped_results.setdefault(stable_sections, []).append((schedule, scores))
 
     groups = []
-    for group_index, variants in enumerate(
-        list(grouped_results.values())[:limit], start=1
-    ):
+    ranked_groups = sorted(
+        grouped_results.values(),
+        key=lambda variants: variants[0][1],
+    )
+    for group_index, variants in enumerate(ranked_groups[:limit], start=1):
         first_schedule = variants[0][0]
         common_assignment = [
             {"course": course, "section": first_schedule.assignment[course].name}
@@ -630,6 +632,7 @@ def solve_schedule(
         "truncated": solver.truncated,
         "slot_minutes": timeframe.SLOT_MINUTES,
         "groupable_courses": list(group_by),
+        "ranking_rules": rank_rules,
         "section_cells": section_cells,
         "groups": groups,
     }

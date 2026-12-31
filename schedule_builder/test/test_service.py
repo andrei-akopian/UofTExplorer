@@ -155,6 +155,35 @@ class ScheduleServiceTests(unittest.TestCase):
             ranked["groups"][0]["variants"][0]["scores"],
             [1.0],
         )
+        self.assertEqual(
+            ranked["ranking_rules"],
+            [{"action": "rank", "metric": "class_days", "direction": "asc"}],
+        )
+
+    def test_groups_are_ordered_by_their_best_ranked_variant(self):
+        result = solve_schedule(
+            {
+                "CSC101H": ["M0910", "T0910"],
+                "CSC101T": ["M1011", "W1011"],
+            },
+            group_by=["CSC101T"],
+            engine_effects=[
+                {
+                    "action": "rank",
+                    "metric": "class_days",
+                    "direction": "asc",
+                }
+            ],
+        )
+
+        self.assertEqual(
+            result["groups"][0]["common_assignment"],
+            [{"course": "CSC101H", "section": "M0910"}],
+        )
+        self.assertEqual(
+            [group["variants"][0]["scores"][0] for group in result["groups"]],
+            [1.0, 2.0],
+        )
 
     def test_templates_recreate_legacy_meal_and_break_chunk_metrics(self):
         meal_filtered = solve_schedule(
