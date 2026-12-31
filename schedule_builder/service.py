@@ -84,6 +84,16 @@ def _course_cache_path(course_code: str) -> Path:
     return TTB_CACHE_DIR / f"{key}.json"
 
 
+def _legacy_course_cache_paths(course_code: str) -> list[Path]:
+    paths = []
+    for section_code in ("H", "Y"):
+        key = hashlib.sha256(
+            f"{course_code}|{section_code}".encode("utf-8")
+        ).hexdigest()
+        paths.append(TTB_CACHE_DIR / f"{key}.json")
+    return paths
+
+
 def _read_course_cache(cache_path: Path) -> dict[str, Any] | None:
     try:
         with cache_path.open(encoding="utf-8") as file:
@@ -154,6 +164,18 @@ def _load_or_fetch_course_snapshot(
     cache_path = _course_cache_path(course_code)
     with _TTB_DISK_CACHE_LOCK:
         cached = _read_course_cache(cache_path)
+        if cached is None or cached.get("not_found"):
+            for legacy_path in _legacy_course_cache_paths(course_code):
+                legacy_cached = _read_course_cache(legacy_path)
+                if legacy_cached is not None and not legacy_cached.get(
+                    "not_found"
+                ):
+                    if any(
+                        isinstance(offering, dict)
+                        for offering in legacy_cached["offerings"].values()
+                    ):
+                        _write_course_cache(cache_path, legacy_cached)
+                        return legacy_cached
         if cached is not None:
             return cached
 

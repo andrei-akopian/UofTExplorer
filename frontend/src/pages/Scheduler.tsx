@@ -281,6 +281,7 @@ function ScheduleGroupCard({
     sectionCells,
     slotMinutes,
   );
+  const blockHeightClass = slotMinutes === 60 ? "min-h-6" : "min-h-2";
 
   const ghostBlocks = new Map<string, Map<string, GhostChoice>>();
   visibleVariants.forEach((variant) => {
@@ -399,8 +400,8 @@ function ScheduleGroupCard({
         )}
         {varyingCourses.length > 0 && (
           <p className="text-text-muted text-xs">
-            Faint timetable blocks are alternatives. Click one to focus that
-            section; other components remain open.
+            Faint blocks are alternatives. Click a block or choose among
+            overlapping sections to focus; other components remain open.
           </p>
         )}
       </div>
@@ -434,6 +435,14 @@ function ScheduleGroupCard({
                     ...(ghostBlocks.get(`${row.slot}-${dayIndex}`)?.values() ??
                       []),
                   ];
+                  const ghostGroups = new Map<string, string[]>();
+                  ghosts.forEach(({ course, section }) => {
+                    const sections = ghostGroups.get(course) ?? [];
+                    if (!sections.includes(section)) {
+                      sections.push(section);
+                    }
+                    ghostGroups.set(course, sections);
+                  });
 
                   return (
                     <td
@@ -442,7 +451,7 @@ function ScheduleGroupCard({
                         row.hourTick ? "border-t" : ""
                       }`}
                     >
-                      <div className="flex min-h-2 flex-col gap-0">
+                      <div className={`flex ${blockHeightClass} flex-col gap-0`}>
                         {fixedCourses.map((course) => {
                           const isStart = row.starts[dayIndex].includes(course);
                           const isEnd = row.ends[dayIndex].includes(course);
@@ -460,7 +469,7 @@ function ScheduleGroupCard({
                                 onFocusChange(group.index, course, null)
                               }
                               style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block block min-h-2 border-x-2 border-primary px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                              className={`scheduler-course-block block ${blockHeightClass} border-x-2 border-primary px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                                 isStart ? "rounded-t border-t-2" : ""
                               } ${isEnd ? "rounded-b border-b-2" : ""}`}
                             >
@@ -476,7 +485,7 @@ function ScheduleGroupCard({
                               key={course}
                               title={courseLabels[course] ?? course}
                               style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block block min-h-2 px-1 py-0 text-[0.55rem] leading-[0.55rem] font-semibold ${
+                              className={`scheduler-course-block block ${blockHeightClass} px-1 py-0 text-[0.55rem] leading-[0.55rem] font-semibold ${
                                 isStart ? "rounded-t" : ""
                               } ${isEnd ? "rounded-b" : ""}`}
                             >
@@ -484,51 +493,100 @@ function ScheduleGroupCard({
                             </span>
                           );
                         })}
-                        {ghosts.map(({ course, section }) => (
-                          <button
-                            key={JSON.stringify([course, section])}
-                            type="button"
-                            title={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
-                            aria-label={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
-                            onClick={() =>
-                              onFocusChange(group.index, course, section)
-                            }
-                            style={getCourseStyle(course, courseHues)}
-                            className={`scheduler-course-block block min-h-2 border-x border-dashed border-input-border px-1 py-0 text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                              isSectionStart(
-                                sectionCells,
-                                course,
-                                section,
-                                row.slot,
-                                dayIndex,
-                              )
-                                ? "rounded-t border-t"
-                                : ""
-                            } ${
-                              isSectionEnd(
-                                sectionCells,
-                                course,
-                                section,
-                                row.slot,
-                                dayIndex,
-                              )
-                                ? "rounded-b border-b"
-                                : ""
-                            }`}
-                          >
-                            {isSectionStart(
+                        {[...ghostGroups].map(([course, sections]) => {
+                          const isStart = sections.some((section) =>
+                            isSectionStart(
                               sectionCells,
                               course,
                               section,
                               row.slot,
                               dayIndex,
-                            ) ? (
-                              <span className="block whitespace-nowrap font-semibold">
-                                {courseLabels[course] ?? course} {section || "(no meeting)"}
-                              </span>
-                            ) : null}
-                          </button>
-                        ))}
+                            ),
+                          );
+                          const isEnd = sections.some((section) =>
+                            isSectionEnd(
+                              sectionCells,
+                              course,
+                              section,
+                              row.slot,
+                              dayIndex,
+                            ),
+                          );
+                          const groupClass = `scheduler-course-block block ${blockHeightClass} border-x border-dashed border-input-border px-1 py-0 text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                            isStart ? "rounded-t border-t" : ""
+                          } ${isEnd ? "rounded-b border-b" : ""}`;
+
+                          if (sections.length > 1) {
+                            if (!isStart) {
+                              return (
+                                <span
+                                  key={course}
+                                  title={`${sections.length} sections overlap in this time block`}
+                                  style={getCourseStyle(course, courseHues)}
+                                  className={groupClass}
+                                />
+                              );
+                            }
+
+                            const currentSection = focusedSections[course];
+                            const selectedSection =
+                              currentSection !== undefined &&
+                              sections.includes(currentSection)
+                                ? currentSection
+                                : ANY_SECTION;
+                            return (
+                              <select
+                                key={course}
+                                aria-label={`Choose ${courseLabels[course] ?? course} section at ${row.time} on ${DAYS[dayIndex]}`}
+                                title={`${sections.length} sections overlap in this time block`}
+                                value={selectedSection}
+                                onChange={(event) => {
+                                  const value = event.currentTarget.value;
+                                  onFocusChange(
+                                    group.index,
+                                    course,
+                                    value === ANY_SECTION ? null : value,
+                                  );
+                                }}
+                                style={getCourseStyle(course, courseHues)}
+                                className={groupClass}
+                              >
+                                <option value={ANY_SECTION}>
+                                  {sections.length} section choices
+                                </option>
+                                {sections.map((section) => (
+                                  <option
+                                    key={section || EMPTY_SECTION}
+                                    value={section || EMPTY_SECTION}
+                                  >
+                                    {section || "(no meeting)"}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          }
+
+                          const section = sections[0];
+                          return (
+                            <button
+                              key={course}
+                              type="button"
+                              title={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
+                              aria-label={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
+                              onClick={() =>
+                                onFocusChange(group.index, course, section)
+                              }
+                              style={getCourseStyle(course, courseHues)}
+                              className={`${groupClass} border-dashed`}
+                            >
+                              {isStart ? (
+                                <span className="block whitespace-nowrap font-semibold">
+                                  {section || "(no meeting)"}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
                       </div>
                     </td>
                   );

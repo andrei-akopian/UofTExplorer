@@ -1,3 +1,6 @@
+import hashlib
+import json
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -423,6 +426,59 @@ class ScheduleServiceTests(unittest.TestCase):
         fetch_course.assert_called_once_with(
             "ZZZ997H1", ["20269", "20271"]
         )
+
+    @patch("schedule_builder.service.fetch_course_by_code")
+    def test_legacy_course_cache_prevents_false_not_found(self, fetch_course):
+        now = time.time()
+        cached_offering = {
+            "code": "MAT237Y1",
+            "title": "Multivariable Calculus with Proofs",
+            "sessions": ["20269", "20271"],
+            "session": "20269",
+            "components": [],
+            "tba_sections": 0,
+        }
+        legacy_snapshot = {
+            "cached_at": now,
+            "offerings": {
+                "20269": cached_offering,
+                "20271": {**cached_offering, "session": "20271"},
+            },
+        }
+        negative_snapshot = {
+            "cached_at": now,
+            "not_found": True,
+            "offerings": {},
+        }
+
+        with TemporaryDirectory() as cache_directory:
+            cache_path = Path(cache_directory)
+            legacy_name = hashlib.sha256(b"MAT237Y1|Y").hexdigest() + ".json"
+            current_name = hashlib.sha256(b"MAT237Y1").hexdigest() + ".json"
+            (cache_path / legacy_name).write_text(
+                json.dumps(legacy_snapshot), encoding="utf-8"
+            )
+            (cache_path / current_name).write_text(
+                json.dumps(negative_snapshot), encoding="utf-8"
+            )
+
+            with patch(
+                "schedule_builder.service.TTB_CACHE_DIR", cache_path
+            ):
+                offering = get_course_offerings(
+                    "MAT237Y1",
+                    "20269",
+                    "Multivariable Calculus with Proofs",
+                    "Description",
+                )
+
+            migrated = json.loads((cache_path / current_name).read_text())
+
+        self.assertEqual(offering["session"], "20269")
+        self.assertEqual(offering["code"], "MAT237Y1")
+        self.assertIn("20269", migrated["offerings"])
+        self.assertNotIn("not_found", migrated)
+        fetch_course.assert_not_called()
 
 
 if __name__ == "__main__":
