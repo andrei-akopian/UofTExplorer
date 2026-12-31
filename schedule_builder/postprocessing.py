@@ -74,7 +74,7 @@ class SortChain:
 class TestBreaksOutputEntry(PostProcessOutputEntry):
     has_break: list[bool]
     break_length: int
-    max_break_length: list[int]
+    max_break_length: list[float]
 
 def test_breaks(schedule: Schedule, periods: list[str], length: int = 1,
                 force: bool = False) -> TestBreaksOutputEntry | None:
@@ -97,8 +97,9 @@ def test_breaks(schedule: Schedule, periods: list[str], length: int = 1,
             count += 1
             if count > maximum:
                 maximum = count
-        has_break.append(maximum >= length)
-        max_break_length.append(maximum)
+        slots_per_hour = schedule.timeframe.SLOTS_PER_HOUR
+        has_break.append(maximum >= length * slots_per_hour)
+        max_break_length.append(maximum / slots_per_hour)
 
     result = TestBreaksOutputEntry(
         schedule=schedule,
@@ -112,7 +113,7 @@ def test_breaks(schedule: Schedule, periods: list[str], length: int = 1,
 
 @dataclass
 class CalcBreaksOutputEntry(PostProcessOutputEntry):
-    num_total: int
+    num_total: float
     num_chunks: int
 
 def calc_breaks(schedule: Schedule, periods: list[str], force: bool = False) -> CalcBreaksOutputEntry | None:
@@ -122,7 +123,7 @@ def calc_breaks(schedule: Schedule, periods: list[str], force: bool = False) -> 
         if not force:
             return None
 
-    total = 0
+    total_slots = 0
     previous = True
     chunk = 0
 
@@ -132,14 +133,15 @@ def calc_breaks(schedule: Schedule, periods: list[str], force: bool = False) -> 
             if block.is_active:
                 previous = False
                 continue
-            total += 1
+            total_slots += 1
             if not previous:
                 chunk += 1
                 previous = True
         previous = True
 
     schedule.unload()
-    result = CalcBreaksOutputEntry(schedule, total, chunk)
+    total_hours = total_slots / schedule.timeframe.SLOTS_PER_HOUR
+    result = CalcBreaksOutputEntry(schedule, total_hours, chunk)
     return result
 
 

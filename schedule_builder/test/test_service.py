@@ -1,6 +1,13 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from schedule_builder.service import get_options, solve_schedule
+from schedule_builder.service import (
+    get_course_offerings,
+    get_options,
+    solve_schedule,
+)
 
 
 class ScheduleServiceTests(unittest.TestCase):
@@ -19,17 +26,98 @@ class ScheduleServiceTests(unittest.TestCase):
         )
 
         self.assertEqual(result["count"], 1)
+        self.assertEqual(result["slot_minutes"], 60)
         schedule = result["groups"][0]["variants"][0]
         self.assertEqual(
             {entry["course"]: entry["section"] for entry in schedule["assignment"]},
             {"CSC101H": "T0910", "MAT101H": "M0910"},
         )
-        self.assertEqual(schedule["rows"][2]["cells"][0], ["MAT101H"])
-        self.assertEqual(schedule["rows"][2]["cells"][1], ["CSC101H"])
+        self.assertIn(
+            {"slot": 9, "day": 0},
+            result["section_cells"]["MAT101H"]["M0910"],
+        )
+        self.assertIn(
+            {"slot": 9, "day": 1},
+            result["section_cells"]["CSC101H"]["T0910"],
+        )
 
     def test_invalid_section_time_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Invalid section time"):
             solve_schedule({"CSC101H": ["M2510"]})
+
+    def test_section_codes_and_ten_minute_conflicts_are_supported(self):
+        result = solve_schedule(
+            {
+                "CSC101H1:LEC": [
+                    {
+                        "code": "LEC0101",
+                        "meetings": [{"day": 0, "start": 550, "end": 570}],
+                    }
+                ],
+                "MAT101H1:TUT": [
+                    {
+                        "code": "TUT0101",
+                        "meetings": [{"day": 0, "start": 560, "end": 580}],
+                    }
+                ],
+            }
+        )
+
+        self.assertEqual(result["slot_minutes"], 10)
+        self.assertEqual(result["schedule_count"], 0)
+
+        non_overlapping = solve_schedule(
+            {
+                "CSC101H1:LEC": [
+                    {
+                        "code": "LEC0101",
+                        "meetings": [{"day": 0, "start": 540, "end": 550}],
+                    }
+                ],
+                "MAT101H1:TUT": [
+                    {
+                        "code": "TUT0101",
+                        "meetings": [{"day": 0, "start": 550, "end": 560}],
+                    }
+                ],
+            }
+        )
+        self.assertEqual(non_overlapping["slot_minutes"], 10)
+        self.assertEqual(non_overlapping["schedule_count"], 1)
+        self.assertEqual(
+            {
+                entry["course"]: entry["section"]
+                for entry in non_overlapping["groups"][0]["variants"][0][
+                    "assignment"
+                ]
+            },
+            {
+                "CSC101H1:LEC": "LEC0101",
+                "MAT101H1:TUT": "TUT0101",
+            },
+        )
+
+    def test_invalid_structured_meeting_time_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Invalid meeting time"):
+            solve_schedule(
+                {
+                    "CSC101H1:LEC": [
+                        {
+                            "code": "LEC0101",
+                            "meetings": [{"day": 0, "start": 541, "end": 600}],
+                        }
+                    ]
+                }
+            )
+
+    def test_schedule_limit_reports_truncation(self):
+        result = solve_schedule(
+            {"CSC101H": ["M0910", "T0910"], "MAT101H": ["W1011", "H1011"]},
+            max_schedules=2,
+        )
+
+        self.assertEqual(result["schedule_count"], 2)
+        self.assertTrue(result["truncated"])
 
     def test_selected_postprocessing_returns_scores(self):
         result = solve_schedule(
@@ -70,6 +158,271 @@ class ScheduleServiceTests(unittest.TestCase):
     def test_unknown_postprocessing_option_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "known options"):
             solve_schedule({"CSC101H": ["M0910"]}, ["not-a-real-option"])
+
+    @patch("schedule_builder.service.fetch_course_by_code")
+    def test_linked_ttb_sections_only_offer_valid_pairs(self, fetch_course):
+        fetch_course.return_value = {
+            "status": [{"code": 0, "message": "Success"}],
+            "payload": {
+                "pageableCourse": {
+                    "courses": [
+                        {
+                            "code": "ZZZ999H1",
+                            "name": "Test Course",
+                            "sessions": ["20269"],
+                            "sections": [
+                                {
+                                    "name": "LEC0101",
+                                    "teachMethod": "LEC",
+                                    "sectionNumber": "0101",
+                                    "meetingTimes": [
+                                        {
+                                            "sessionCode": "20269",
+                                            "start": {
+                                                "day": 1,
+                                                "millisofday": 32_400_000,
+                                            },
+                                            "end": {
+                                                "day": 1,
+                                                "millisofday": 36_000_000,
+                                            },
+                                        }
+                                    ],
+                                },
+                                {
+                                    "name": "LEC0201",
+                                    "teachMethod": "LEC",
+                                    "sectionNumber": "0201",
+                                    "meetingTimes": [
+                                        {
+                                            "sessionCode": "20269",
+                                            "start": {
+                                                "day": 2,
+                                                "millisofday": 32_400_000,
+                                            },
+                                            "end": {
+                                                "day": 2,
+                                                "millisofday": 36_000_000,
+                                            },
+                                        }
+                                    ],
+                                },
+                                {
+                                    "name": "TUT0301",
+                                    "teachMethod": "TUT",
+                                    "sectionNumber": "0301",
+                                    "linkedMeetingSections": [
+                                        {
+                                            "teachMethod": "LEC",
+                                            "sectionNumber": "0201",
+                                            "type": None,
+                                        }
+                                    ],
+                                    "meetingTimes": [
+                                        {
+                                            "sessionCode": "20269",
+                                            "start": {
+                                                "day": 3,
+                                                "millisofday": 36_000_000,
+                                            },
+                                            "end": {
+                                                "day": 3,
+                                                "millisofday": 39_600_000,
+                                            },
+                                        }
+                                    ],
+                                },
+                                {
+                                    "name": "TUT0401",
+                                    "teachMethod": "TUT",
+                                    "sectionNumber": "0401",
+                                    "meetingTimes": [
+                                        {
+                                            "sessionCode": "20269",
+                                            "start": {
+                                                "day": 4,
+                                                "millisofday": 36_000_000,
+                                            },
+                                            "end": {
+                                                "day": 4,
+                                                "millisofday": 39_600_000,
+                                            },
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ]
+                }
+            }
+        }
+
+        with TemporaryDirectory() as cache_directory:
+            with patch(
+                "schedule_builder.service.TTB_CACHE_DIR", Path(cache_directory)
+            ):
+                with patch(
+                    "schedule_builder.service.get_timetable_sessions",
+                    return_value=[
+                        {"label": "Fall 2026", "value": "20269"},
+                        {"label": "Winter 2027", "value": "20271"},
+                    ],
+                ):
+                    offerings = get_course_offerings(
+                        "ZZZ999H1",
+                        "20269",
+                        "Test Course",
+                        "Course description",
+                    )
+
+                component = offerings["components"][0]
+                self.assertEqual(component["teach_method"], "LEC+TUT")
+                result = solve_schedule({component["key"]: component["sections"]})
+                assigned_sections = {
+                    variant["assignment"][0]["section"]
+                    for group in result["groups"]
+                    for variant in group["variants"]
+                }
+                self.assertEqual(
+                    assigned_sections,
+                    {"LEC0201 + TUT0301", "LEC0101 + TUT0401"},
+                )
+
+    @patch("schedule_builder.service.fetch_course_by_code")
+    def test_saved_course_cache_is_shared_between_sessions(self, fetch_course):
+        fetch_course.return_value = {
+            "status": [{"code": 0, "message": "Success"}],
+            "payload": {
+                "pageableCourse": {
+                    "courses": [
+                        {
+                            "code": "ZZZ998H1",
+                            "name": "Cached Course",
+                            "sessions": ["20269", "20271", "20269-20271"],
+                            "sections": [
+                                {
+                                    "name": "LEC0101",
+                                    "teachMethod": "LEC",
+                                    "meetingTimes": [
+                                        {
+                                            "sessionCode": "20269",
+                                            "start": {
+                                                "day": 1,
+                                                "millisofday": 32_400_000,
+                                            },
+                                            "end": {
+                                                "day": 1,
+                                                "millisofday": 36_000_000,
+                                            },
+                                        },
+                                        {
+                                            "sessionCode": "20271",
+                                            "start": {
+                                                "day": 2,
+                                                "millisofday": 36_000_000,
+                                            },
+                                            "end": {
+                                                "day": 2,
+                                                "millisofday": 39_600_000,
+                                            },
+                                        },
+                                    ],
+                                    "deliveryModes": [
+                                        {"session": "20269", "mode": "INPER"},
+                                        {"session": "20271", "mode": "INPER"},
+                                    ],
+                                    "instructors": [],
+                                }
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+
+        with TemporaryDirectory() as cache_directory:
+            with patch(
+                "schedule_builder.service.TTB_CACHE_DIR", Path(cache_directory)
+            ):
+                with patch(
+                    "schedule_builder.service.get_timetable_sessions",
+                    return_value=[
+                        {"label": "Fall 2026", "value": "20269"},
+                        {"label": "Winter 2027", "value": "20271"},
+                    ],
+                ):
+                    fall = get_course_offerings(
+                        "ZZZ998H1", "20269", "Cached Course", "Description"
+                    )
+                    winter = get_course_offerings(
+                        "ZZZ998H1", "20271", "Cached Course", "Description"
+                    )
+
+                self.assertEqual(fall["session"], "20269")
+                self.assertEqual(winter["session"], "20271")
+                self.assertEqual(fetch_course.call_count, 1)
+                cache_files = list(Path(cache_directory).glob("*.json"))
+                self.assertEqual(len(cache_files), 1)
+                self.assertNotIn("pageableCourse", cache_files[0].read_text())
+
+    @patch("schedule_builder.service.fetch_course_by_code")
+    def test_same_course_records_are_saved_for_each_session(self, fetch_course):
+        def course_record(session, section_code):
+            return {
+                "code": "ZZZ997H1",
+                "name": "Multi-session Course",
+                "sessions": [session],
+                "sections": [
+                    {
+                        "name": section_code,
+                        "teachMethod": "LEC",
+                        "deliveryModes": [{"session": session, "mode": "ASYNC"}],
+                    }
+                ],
+            }
+
+        fetch_course.return_value = {
+            "status": [{"code": 0, "message": "Success"}],
+            "payload": {
+                "pageableCourse": {
+                    "total": 2,
+                    "courses": [
+                        course_record("20269", "LEC0101"),
+                        course_record("20271", "LEC0201"),
+                    ],
+                }
+            },
+        }
+
+        with TemporaryDirectory() as cache_directory:
+            with patch(
+                "schedule_builder.service.TTB_CACHE_DIR", Path(cache_directory)
+            ):
+                with patch(
+                    "schedule_builder.service.get_timetable_sessions",
+                    return_value=[
+                        {"label": "Fall 2026", "value": "20269"},
+                        {"label": "Winter 2027", "value": "20271"},
+                    ],
+                ):
+                    fall = get_course_offerings(
+                        "ZZZ997H1", "20269", "Multi-session Course", "Description"
+                    )
+                    winter = get_course_offerings(
+                        "ZZZ997H1", "20271", "Multi-session Course", "Description"
+                    )
+
+        self.assertEqual(
+            [section["code"] for section in fall["components"][0]["sections"]],
+            ["LEC0101"],
+        )
+        self.assertEqual(
+            [section["code"] for section in winter["components"][0]["sections"]],
+            ["LEC0201"],
+        )
+        fetch_course.assert_called_once_with(
+            "ZZZ997H1", ["20269", "20271"]
+        )
 
 
 if __name__ == "__main__":

@@ -1,18 +1,316 @@
 """Schedule generation helpers for the UofTExplorer API."""
 
+import hashlib
 import json
+import logging
+import os
 import re
+import tempfile
+import threading
+import time
+from collections import OrderedDict
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+import requests
 
 from . import pp_template
 from .postprocessing import SortChain
 from .scheduler import Group, Schedule, Section, SolverAll, TimeWeek
+from .ttb import (
+    fetch_course_by_code,
+    fetch_reference_data,
+    parse_course_offerings,
+    parse_sessions,
+)
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+TTB_CACHE_DIR = Path(
+    os.environ.get(
+        "SCHEDULER_TTB_CACHE_DIR",
+        str(
+            Path(__file__).resolve().parents[1]
+            / "scraper"
+            / "data"
+            / "ttb_schedule_cache"
+        ),
+    )
+).expanduser()
 DAY_CODES = {"M": "0", "T": "1", "W": "2", "H": "3", "F": "4"}
 SECTION_PART = re.compile(r"([MTWHF]+)(\d{4})")
 MAX_RESULT_LIMIT = 100
+MAX_SCHEDULES = 10_000
+TTB_CACHE_TTL_SECONDS = 30 * 60
+TTB_CACHE_MAX_SIZE = 256
+TTB_DISK_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
+TTB_NOT_FOUND_CACHE_TTL_SECONDS = 24 * 60 * 60
+logger = logging.getLogger(__name__)
+_TTB_CACHE: OrderedDict[
+    tuple[str, str], tuple[float, dict[str, Any]]
+] = OrderedDict()
+_TTB_CACHE_LOCK = threading.Lock()
+_TTB_DISK_CACHE_LOCK = threading.Lock()
+
+
+class TTBRequestError(Exception):
+    """A failure fetching current timetable data from TTB."""
+
+
+class TTBNotFoundError(TTBRequestError):
+    """No course offerings were found for a TTB course/session."""
+
+
+class TTBTimeoutError(TTBRequestError):
+    """The TTB service did not answer within the request timeout."""
+
+
+@lru_cache(maxsize=1)
+def get_timetable_sessions() -> list[dict[str, str]]:
+    """Return the available TTB sessions."""
+    try:
+        return parse_sessions(fetch_reference_data())
+    except requests.Timeout as error:
+        raise TTBTimeoutError("TTB session lookup timed out.") from error
+    except requests.RequestException as error:
+        raise TTBRequestError("Could not load timetable sessions from TTB.") from error
+    except ValueError as error:
+        raise TTBRequestError("TTB returned invalid timetable session data.") from error
+
+
+def _course_cache_path(course_code: str) -> Path:
+    key = hashlib.sha256(course_code.encode("utf-8")).hexdigest()
+    return TTB_CACHE_DIR / f"{key}.json"
+
+
+def _read_course_cache(cache_path: Path) -> dict[str, Any] | None:
+    try:
+        with cache_path.open(encoding="utf-8") as file:
+            cached = json.load(file)
+    except FileNotFoundError:
+        return None
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        logger.warning("Ignoring invalid TTB cache file %s: %s", cache_path, error)
+        return None
+    except OSError as error:
+        raise TTBRequestError("Could not read the saved TTB course cache.") from error
+
+    if not isinstance(cached, dict) or not isinstance(
+        cached.get("offerings"), dict
+    ):
+        logger.warning("Ignoring malformed TTB cache file %s.", cache_path)
+        return None
+
+    cached_at = cached.get("cached_at")
+    if isinstance(cached_at, bool) or not isinstance(cached_at, (int, float)):
+        logger.warning(
+            "Ignoring TTB cache file without a valid timestamp: %s", cache_path
+        )
+        return None
+    ttl = (
+        TTB_NOT_FOUND_CACHE_TTL_SECONDS
+        if cached.get("not_found")
+        else TTB_DISK_CACHE_TTL_SECONDS
+    )
+    if time.time() - cached_at > ttl or cached_at > time.time() + 60:
+        return None
+    return cached
+
+
+def _write_course_cache(cache_path: Path, cached: dict[str, Any]) -> None:
+    temp_path = None
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=cache_path.parent,
+            prefix=f"{cache_path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as file:
+            temp_path = Path(file.name)
+            json.dump(cached, file, separators=(",", ":"))
+        os.replace(temp_path, cache_path)
+    except OSError as error:
+        if temp_path is not None:
+            try:
+                temp_path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError as cleanup_error:
+                logger.warning(
+                    "Could not remove temporary TTB cache file: %s",
+                    cleanup_error,
+                )
+        raise TTBRequestError("Could not save the TTB course cache.") from error
+
+
+def _load_or_fetch_course_snapshot(
+    course_code: str,
+    course_title: str,
+) -> dict[str, Any]:
+    cache_path = _course_cache_path(course_code)
+    with _TTB_DISK_CACHE_LOCK:
+        cached = _read_course_cache(cache_path)
+        if cached is not None:
+            return cached
+
+        sessions = [item["value"] for item in get_timetable_sessions()]
+        try:
+            response = fetch_course_by_code(course_code, sessions)
+        except requests.Timeout as error:
+            raise TTBTimeoutError(
+                f"TTB did not return {course_code} in time."
+            ) from error
+        except requests.RequestException as error:
+            raise TTBRequestError(
+                f"Could not retrieve {course_code} from TTB."
+            ) from error
+
+        if not isinstance(response, dict):
+            raise TTBRequestError(
+                f"TTB returned invalid course data for {course_code}."
+            )
+        statuses = response.get("status", [])
+        cached = {
+            "cached_at": time.time(),
+            "offerings": {},
+        }
+        ttb_not_found = (
+            isinstance(statuses, list)
+            and any(
+                isinstance(status, dict) and status.get("code") == 4404
+                for status in statuses
+            )
+        )
+        if ttb_not_found:
+            cached["not_found"] = True
+            _write_course_cache(cache_path, cached)
+            return cached
+
+        payload = response.get("payload", {})
+        pageable_course = (
+            payload.get("pageableCourse")
+            if isinstance(payload, dict)
+            else None
+        )
+        courses = (
+            pageable_course.get("courses")
+            if isinstance(pageable_course, dict)
+            else None
+        )
+        if not isinstance(courses, list):
+            raise TTBRequestError(
+                f"TTB returned invalid course data for {course_code}."
+            )
+        total = pageable_course.get("total")
+        if isinstance(total, int) and total > len(courses):
+            raise TTBRequestError(
+                f"TTB returned incomplete course sections for {course_code}."
+            )
+        matching_courses = [
+            course
+            for course in courses
+            if isinstance(course, dict) and course.get("code") == course_code
+        ]
+        if not matching_courses:
+            cached["not_found"] = True
+            _write_course_cache(cache_path, cached)
+            return cached
+
+        available_sessions = set(sessions)
+        try:
+            for course in matching_courses:
+                course_sessions = course.get("sessions")
+                if not isinstance(course_sessions, list):
+                    raise ValueError("TTB returned invalid course sessions.")
+                for session in course_sessions:
+                    if (
+                        not isinstance(session, str)
+                        or "-" in session
+                        or session not in available_sessions
+                    ):
+                        continue
+                    offering = parse_course_offerings(course, session)
+                    offering["title"] = offering["title"] or course_title
+                    saved_offering = cached["offerings"].get(session)
+                    if saved_offering is None:
+                        cached["offerings"][session] = offering
+                        continue
+
+                    saved_offering["sessions"] = sorted(
+                        set(saved_offering["sessions"]) | set(offering["sessions"])
+                    )
+                    saved_offering["tba_sections"] += offering["tba_sections"]
+                    components = {
+                        component["key"]: component
+                        for component in saved_offering["components"]
+                    }
+                    for component in offering["components"]:
+                        existing = components.get(component["key"])
+                        if existing is None:
+                            saved_offering["components"].append(component)
+                            components[component["key"]] = component
+                            continue
+                        existing_sections = {
+                            section["code"] for section in existing["sections"]
+                        }
+                        for section in component["sections"]:
+                            if section["code"] not in existing_sections:
+                                existing["sections"].append(section)
+                                existing_sections.add(section["code"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise TTBRequestError(
+                f"TTB returned invalid section data for {course_code}."
+            ) from error
+
+        _write_course_cache(cache_path, cached)
+        return cached
+
+
+def get_course_offerings(
+    course_code: str,
+    session: str,
+    course_title: str,
+    description: str,
+) -> dict[str, Any]:
+    """Load saved course sections or fetch and save them once for all sessions."""
+    cache_key = (course_code, session)
+    now = time.monotonic()
+    with _TTB_CACHE_LOCK:
+        cached = _TTB_CACHE.get(cache_key)
+        if cached and now - cached[0] < TTB_CACHE_TTL_SECONDS:
+            _TTB_CACHE.move_to_end(cache_key)
+            result = deepcopy(cached[1])
+        else:
+            result = None
+
+    if result is None:
+        snapshot = _load_or_fetch_course_snapshot(course_code, course_title)
+        if snapshot.get("not_found"):
+            raise TTBNotFoundError(
+                f"No current TTB offerings were found for {course_code}."
+            )
+        result = deepcopy(snapshot["offerings"].get(session))
+        if result is None:
+            raise TTBNotFoundError(
+                f"{course_code} is not offered in the selected TTB session."
+            )
+        with _TTB_CACHE_LOCK:
+            _TTB_CACHE[cache_key] = (time.monotonic(), deepcopy(result))
+            _TTB_CACHE.move_to_end(cache_key)
+            while len(_TTB_CACHE) > TTB_CACHE_MAX_SIZE:
+                _TTB_CACHE.popitem(last=False)
+
+    if session not in result["sessions"]:
+        raise TTBNotFoundError(
+            f"{course_code} is not offered in the selected TTB session."
+        )
+    result["title"] = result["title"] or course_title
+    result["description"] = description
+    return result
 
 
 def get_options() -> dict[str, Any]:
@@ -47,19 +345,51 @@ def _validate_section(section: str, course: str) -> None:
         position = match.end()
 
 
-def _validate_query(query: Any) -> dict[str, list[str]]:
+def _validate_query(
+    query: Any,
+) -> dict[str, list[str | dict[str, Any]]]:
     if not isinstance(query, dict) or not query:
         raise ValueError("Course data must be a non-empty JSON object.")
 
     for course, sections in query.items():
         if not isinstance(course, str) or not course.strip():
             raise ValueError("Each course must have a non-empty name.")
-        if not isinstance(sections, list) or not all(
-            isinstance(section, str) for section in sections
-        ):
-            raise ValueError(f"Sections for {course} must be a list of strings.")
+        if not isinstance(sections, list):
+            raise ValueError(f"Sections for {course} must be a list.")
         for section in sections:
-            _validate_section(section, course)
+            if isinstance(section, str):
+                _validate_section(section, course)
+                continue
+            if not isinstance(section, dict):
+                raise ValueError(
+                    f"Sections for {course} must contain times or section objects."
+                )
+            if not isinstance(section.get("code"), str) or not section["code"]:
+                raise ValueError(f"Each section for {course} needs a section code.")
+            meetings = section.get("meetings")
+            if not isinstance(meetings, list):
+                raise ValueError(f"Meetings for {course} must be a list.")
+            for meeting in meetings:
+                if not isinstance(meeting, dict):
+                    raise ValueError(f"Meetings for {course} must be objects.")
+                day = meeting.get("day")
+                start = meeting.get("start")
+                end = meeting.get("end")
+                if (
+                    isinstance(day, bool)
+                    or not isinstance(day, int)
+                    or not 0 <= day < 5
+                    or isinstance(start, bool)
+                    or not isinstance(start, int)
+                    or isinstance(end, bool)
+                    or not isinstance(end, int)
+                    or not 0 <= start < end <= 24 * 60
+                    or start % TimeWeek.SLOT_MINUTES
+                    or end % TimeWeek.SLOT_MINUTES
+                ):
+                    raise ValueError(
+                        f"Invalid meeting time for section {section['code']}."
+                    )
 
     return query
 
@@ -78,26 +408,65 @@ def _construct_section(name: str, timeframe: TimeWeek) -> Section:
     return Section(name, blocks)
 
 
-def _schedule_payload(schedule: Schedule, index: int, scores: list[Any]) -> dict:
-    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-    grid = [[[] for _ in range(15)] for _ in days]
+def _construct_course_section(
+    section: str | dict[str, Any], timeframe: TimeWeek
+) -> Section:
+    if isinstance(section, str):
+        return _construct_section(section, timeframe)
+    blocks = []
+    for meeting in section["meetings"]:
+        blocks.extend(
+            timeframe.get_minutes(
+                meeting["day"], meeting["start"], meeting["end"]
+            )
+        )
+    return Section(section["code"], blocks)
 
-    for course, section in schedule.assignment.items():
-        for block in section.blocks:
-            day_index, hour = (int(value.strip()) for value in block.name.split("|"))
-            if 7 <= hour <= 21:
-                grid[day_index][hour - 7].append(course)
+
+def _get_slot_minutes(query: dict[str, list[str | dict[str, Any]]]) -> int:
+    for sections in query.values():
+        for section in sections:
+            if not isinstance(section, dict):
+                continue
+            for meeting in section["meetings"]:
+                if meeting["start"] % 60 or meeting["end"] % 60:
+                    return TimeWeek.SLOT_MINUTES
+    return 60
+
+
+def _get_section_cells(
+    query: dict[str, list[str | dict[str, Any]]], timeframe: TimeWeek
+) -> dict[str, dict[str, list[dict[str, int]]]]:
+    section_cells: dict[str, dict[str, list[dict[str, int]]]] = {}
+    for course, sections in query.items():
+        course_cells = section_cells.setdefault(course, {})
+        for section in sections:
+            built_section = _construct_course_section(section, timeframe)
+            cells = set()
+            for block in built_section.blocks:
+                day, minute_of_day = (
+                    value.strip() for value in block.name.split("|")
+                )
+                hour, minute = (int(value) for value in minute_of_day.split(":"))
+                slot = (
+                    hour * timeframe.SLOTS_PER_HOUR
+                    + minute // timeframe.SLOT_MINUTES
+                )
+                cells.add((slot, int(day)))
+            course_cells[built_section.name] = [
+                {"slot": slot, "day": day}
+                for slot, day in sorted(cells)
+            ]
+    return section_cells
+
+
+def _schedule_payload(schedule: Schedule, index: int, scores: list[Any]) -> dict:
 
     return {
         "index": index,
         "assignment": [
             {"course": course, "section": section.name}
             for course, section in schedule.assignment.items()
-        ],
-        "days": days,
-        "rows": [
-            {"hour": f"{hour:02d}:00", "cells": cells}
-            for hour, cells in zip(range(7, 22), zip(*grid))
         ],
         "scores": scores,
     }
@@ -108,6 +477,7 @@ def solve_schedule(
     postprocess: Any = None,
     limit: Any = 24,
     group_by: Any = None,
+    max_schedules: Any = MAX_SCHEDULES,
 ) -> dict[str, Any]:
     """Validate and solve a course query, returning ranked schedules and grids."""
     validated_query = _validate_query(query)
@@ -125,6 +495,11 @@ def solve_schedule(
     if not 1 <= limit <= MAX_RESULT_LIMIT:
         raise ValueError("Group limit must be an integer from 1 to 100.")
 
+    if isinstance(max_schedules, bool) or not isinstance(max_schedules, int):
+        raise ValueError("Schedule limit must be a positive integer.")
+    if max_schedules < 1:
+        raise ValueError("Schedule limit must be a positive integer.")
+
     if group_by is None:
         group_by = []
     if not isinstance(group_by, list) or not all(
@@ -134,15 +509,17 @@ def solve_schedule(
         raise ValueError("Groupable components must be course names in the query.")
     groupable_courses = set(group_by)
 
-    timeframe = TimeWeek()
+    timeframe = TimeWeek(_get_slot_minutes(validated_query))
     groups = [
         Group(
             course,
-            [_construct_section(section, timeframe) for section in sections],
+            [_construct_course_section(section, timeframe) for section in sections],
         )
         for course, sections in validated_query.items()
     ]
-    schedules = SolverAll(timeframe, [], groups).solve()
+    section_cells = _get_section_cells(validated_query, timeframe)
+    solver = SolverAll(timeframe, [], groups)
+    schedules = solver.solve(max_schedules)
 
     sort_chain = SortChain(raw_schedules=schedules)
     for name in postprocess:
@@ -185,6 +562,9 @@ def solve_schedule(
     return {
         "count": len(grouped_results),
         "schedule_count": len(results),
+        "truncated": solver.truncated,
+        "slot_minutes": timeframe.SLOT_MINUTES,
         "groupable_courses": list(group_by),
+        "section_cells": section_cells,
         "groups": groups,
     }

@@ -32,8 +32,15 @@ from core.algorithms import (
     traversers,
 )
 from core.deconstructor import deconstruct_course_graph
-from schedule_builder.service import get_options as get_scheduler_options
-from schedule_builder.service import solve_schedule
+from schedule_builder.service import (
+    TTBNotFoundError,
+    TTBRequestError,
+    TTBTimeoutError,
+    get_course_offerings,
+    get_options as get_scheduler_options,
+    get_timetable_sessions,
+    solve_schedule,
+)
 
 app = Flask(__name__, static_folder="../frontend/dist")
 
@@ -392,6 +399,72 @@ def scheduler_options() -> ResponseReturnValue:
     except Exception as e:
         app.logger.exception("Failed to load scheduler options")
         return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/scheduler/sessions", methods=["GET"])
+def scheduler_sessions() -> ResponseReturnValue:
+    """Return selectable academic sessions from TTB."""
+    try:
+        return jsonify({"sessions": get_timetable_sessions()}), 200
+    except TTBTimeoutError as e:
+        return jsonify({"error": str(e)}), 504
+    except TTBRequestError as e:
+        app.logger.warning("Failed to load TTB sessions: %s", e)
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/scheduler/search", methods=["GET"])
+def scheduler_course_search() -> ResponseReturnValue:
+    """Search the local course catalog and return a small result set."""
+    query = request.args.get("q", "").strip().upper()
+    if len(query) < 2:
+        return jsonify({"results": []}), 200
+
+    matches = get_course_suggestions(COURSE_GRAPH_CONTAINER, query)
+    return (
+        jsonify(
+            {
+                "results": [
+                    {"code": course["code"], "title": course["title"]}
+                    for course in matches[:15]
+                ]
+            }
+        ),
+        200,
+    )
+
+
+@app.route("/api/scheduler/course/<course_code>", methods=["GET"])
+def scheduler_course(course_code: str) -> ResponseReturnValue:
+    """Fetch session-specific sections for one selected catalog course."""
+    code = course_code.strip().upper()
+    course_node = COURSE_GRAPH_CONTAINER.graph.courses.get(code)
+    if course_node is None:
+        return jsonify({"error": "Course was not found in the course catalog."}), 404
+
+    code_parts = course_node.split_code()
+    if len(code_parts) != 4:
+        return jsonify({"error": "This course code cannot be looked up in TTB."}), 400
+
+    session = request.args.get("session", "").strip()
+    if not session:
+        return jsonify({"error": "A TTB session must be selected."}), 400
+
+    try:
+        offerings = get_course_offerings(
+            code,
+            session,
+            course_node.data.title,
+            course_node.data.description,
+        )
+        return jsonify(offerings), 200
+    except TTBNotFoundError as e:
+        return jsonify({"error": str(e)}), 404
+    except TTBTimeoutError as e:
+        return jsonify({"error": str(e)}), 504
+    except TTBRequestError as e:
+        app.logger.warning("Failed to load %s from TTB: %s", code, e)
+        return jsonify({"error": str(e)}), 502
 
 
 @app.route("/api/scheduler/solve", methods=["POST"])

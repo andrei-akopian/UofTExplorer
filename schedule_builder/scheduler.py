@@ -3,20 +3,59 @@ from __future__ import annotations
 
 class Timeframe:
     times: list[Block]
+    SLOTS_PER_HOUR: int
+    SLOT_MINUTES: int
+    SLOTS_PER_DAY: int
+
     def __init__(self):
         self.times = []
+
     def gets(self, t: str) -> list[Block]:
         raise NotImplementedError
 
 
 class TimeWeek(Timeframe):
-    def __init__(self):
+    SLOTS_PER_HOUR = 6
+    SLOT_MINUTES = 10
+    SLOTS_PER_DAY = 24 * SLOTS_PER_HOUR
+
+    def __init__(self, slot_minutes: int = SLOT_MINUTES):
+        if slot_minutes not in {10, 60}:
+            raise ValueError("Time slots must be either 10 or 60 minutes.")
         super().__init__()
-        for i in range(121):
-            self.times.append(Block(name=f"{i // 24} | {i % 24 :02d}"))
+        self.SLOT_MINUTES = slot_minutes
+        self.SLOTS_PER_HOUR = 60 // slot_minutes
+        self.SLOTS_PER_DAY = 24 * self.SLOTS_PER_HOUR
+        for i in range(5 * self.SLOTS_PER_DAY + 1):
+            minute_of_day = (i % self.SLOTS_PER_DAY) * self.SLOT_MINUTES
+            self.times.append(
+                Block(
+                    name=(
+                        f"{i // self.SLOTS_PER_DAY} | "
+                        f"{minute_of_day // 60:02d}:{minute_of_day % 60:02d}"
+                    )
+                )
+            )
+
     def gets(self, t: str) -> list[Block]:
-        day = 24 * int(t[0])
-        return self.times[day + int(t[1:3]) : day + int(t[3:5])]
+        day = int(t[0])
+        start_hour = int(t[1:3])
+        end_hour = int(t[3:5])
+        return self.get_minutes(day, start_hour * 60, end_hour * 60)
+
+    def get_minutes(self, day: int, start: int, end: int) -> list[Block]:
+        if (
+            not 0 <= day < 5
+            or not 0 <= start < end <= 24 * 60
+            or start % self.SLOT_MINUTES
+            or end % self.SLOT_MINUTES
+        ):
+            raise ValueError("Meeting times must be 10-minute intervals on weekdays.")
+        day_offset = day * self.SLOTS_PER_DAY
+        start_slot = start // self.SLOT_MINUTES
+        end_slot = end // self.SLOT_MINUTES
+        return self.times[day_offset + start_slot : day_offset + end_slot]
+
     def __str__(self):
         output = []
         days = ['M', 'T', 'W', 'H', 'F']
@@ -25,8 +64,12 @@ class TimeWeek(Timeframe):
             output.append(days[i])
             output.append(stamp)
             row = []
-            for j in range(24 * i + 7, 24 * i + 22):
-                if self.times[j].is_active:
+            for hour in range(7, 22):
+                start = i * self.SLOTS_PER_DAY + hour * self.SLOTS_PER_HOUR
+                if any(
+                    block.is_active
+                    for block in self.times[start : start + self.SLOTS_PER_HOUR]
+                ):
                     row.append("##")
                 else:
                     row.append("__")
@@ -213,18 +256,27 @@ class Solver:
 
 
 class SolverAll(Solver):
-    def solve(self):
+    def solve(self, max_results: int | None = None):
         result: list[Schedule] = []
+        self.truncated = False
         queue: list[Group] = self.groups.copy()
         queue.sort(key=lambda x: x.num_available, reverse=True)
 
-        self._solve(queue, result, {})
+        self._solve(queue, result, {}, max_results)
 
         return result
 
-    def _solve(self, queue: list[Group], result: list[Schedule], ass: dict[str, Section | None]):
+    def _solve(
+        self,
+        queue: list[Group],
+        result: list[Schedule],
+        ass: dict[str, Section | None],
+        max_results: int | None,
+    ):
         if len(queue) == 0:
-            # print("ZERO")
+            if max_results is not None and len(result) >= max_results:
+                self.truncated = True
+                return
             schedule = Schedule(self.frame, ass.copy())
             result.append(schedule)
             return
@@ -232,11 +284,12 @@ class SolverAll(Solver):
         curr_group = queue.pop()
 
         for sec in curr_group.sections:
+            if self.truncated:
+                break
             conflicted = curr_group.assign(sec)
             ass[curr_group.name] = sec
             if not conflicted:
-                # print(f"continuing {curr_group.name} -> {sec.name}")
-                self._solve(queue, result, ass)
+                self._solve(queue, result, ass, max_results)
             curr_group.unassign(sec)
             ass[curr_group.name] = None
 

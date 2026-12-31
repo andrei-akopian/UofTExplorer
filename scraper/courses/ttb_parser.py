@@ -1,6 +1,8 @@
 import os
 import json
 
+from schedule_builder.ttb import parse_course_offerings, parse_sessions
+
 SCRAPES_FOLDER = "scraper/courses/ttb_scrapes"
 SAVE_FILEPATH = "scraper/data/ttb_courses.json"
 INSTRUCT_TYPES = ["LEC", "TUT", "PRA"]
