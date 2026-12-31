@@ -2251,7 +2251,6 @@ export default function Scheduler() {
   const [saveSlots, setSaveSlots] = useState<SchedulerSaveSlot[]>([]);
   const [activeSlotId, setActiveSlotId] = useState("");
   const [newSlotName, setNewSlotName] = useState("");
-  const didRestore = useRef(false);
   const persistedState = useMemo<PersistedSchedulerState>(() => ({
     inputMode, selectedFile, queryText, selectedSession, selectedCourses,
     groupableCourses, engineEffects, liveEffects, limit, result,
@@ -2290,9 +2289,7 @@ export default function Scheduler() {
           throw new Error(await responseError(response));
         }
         const data = (await response.json()) as SchedulerOptions;
-        const firstFile = Object.keys(data.data_files)[0];
         setOptions(data);
-        let restored: PersistedSchedulerState | null = null;
         try {
           const saved = localStorage.getItem(SCHEDULER_STORAGE_KEY);
           if (saved) {
@@ -2302,43 +2299,17 @@ export default function Scheduler() {
                 isRecord(slot) && typeof slot.id === "string" && typeof slot.name === "string" && isRecord(slot.state),
               );
               setSaveSlots(slots);
-              if (typeof parsed.activeSlotId === "string") setActiveSlotId(parsed.activeSlotId);
-              const active = slots.find((slot) => slot.id === parsed.activeSlotId);
-              if (active) restored = active.state;
             } else if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.state)) {
-              restored = parsed.state as unknown as PersistedSchedulerState;
-              const migrated = { id: crypto.randomUUID(), name: "My schedule", state: restored };
+              const state = parsed.state as unknown as PersistedSchedulerState;
+              const migrated = { id: crypto.randomUUID(), name: "My schedule", state };
               setSaveSlots([migrated]);
-              setActiveSlotId(migrated.id);
             }
           }
         } catch {
-          // Fall back to the built-in sample when storage is unavailable.
+          // Keep the scheduler blank when storage is unavailable or malformed.
         }
-        if (restored) {
-          setInputMode(restored.inputMode === "json" ? "json" : "courses");
-          setSelectedFile(typeof restored.selectedFile === "string" ? restored.selectedFile : firstFile ?? "");
-          setQueryText(typeof restored.queryText === "string" ? restored.queryText : "");
-          setSelectedSession(typeof restored.selectedSession === "string" ? restored.selectedSession : "");
-          setSelectedCourses(Array.isArray(restored.selectedCourses) ? restored.selectedCourses : []);
-          setGroupableCourses(Array.isArray(restored.groupableCourses) ? restored.groupableCourses : []);
-          setEngineEffects(Array.isArray(restored.engineEffects) ? restored.engineEffects : []);
-          setLiveEffects(Array.isArray(restored.liveEffects) ? restored.liveEffects : []);
-          setLimit(typeof restored.limit === "string" ? restored.limit : "24");
-          setResult(isRecord(restored.result) ? restored.result as unknown as SolveResponse : null);
-          didRestore.current = true;
-          setSavedSnapshot(JSON.stringify(restored));
-          setPersistenceReady(true);
-          setSaveMessage("Saved work restored from this browser.");
-        } else if (firstFile) {
-          const firstQuery = data.data_files[firstFile];
-          setSelectedFile(firstFile);
-          setQueryText(JSON.stringify(firstQuery, null, 2));
-          setGroupableCourses(
-            getDefaultGroupableCourses(Object.keys(firstQuery)),
-          );
-        }
-        if (!restored) setPersistenceReady(true);
+        setSavedSnapshot(JSON.stringify(persistedState));
+        setPersistenceReady(true);
       } catch (loadError) {
         if (!controller.signal.aborted) {
           setError(
@@ -2368,7 +2339,6 @@ export default function Scheduler() {
           sessions: TimetableSession[];
         };
         setSessions(data.sessions);
-        if (!didRestore.current) setSelectedSession(data.sessions[0]?.value ?? "");
       } catch (loadError) {
         if (!controller.signal.aborted) {
           setSessionError(
@@ -2686,6 +2656,31 @@ export default function Scheduler() {
     }
   };
 
+  const clearCourses = () => {
+    if (!window.confirm("Clear all selected courses and manual course data? This cannot be undone unless saved.")) return;
+    setSelectedCourses([]);
+    setQueryText("");
+    setGroupableCourses([]);
+    setResult(null);
+    setFocusedSections({});
+    setCourseSearch("");
+    setCourseResults([]);
+    setCourseError("");
+    setError("");
+  };
+
+  const clearEnginePreferences = () => {
+    if (!window.confirm("Clear all engine preferences?")) return;
+    setEngineEffects([]);
+    setResult(null);
+    setFocusedSections({});
+  };
+
+  const clearLivePreferences = () => {
+    if (!window.confirm("Clear all live preferences?")) return;
+    setLiveEffects([]);
+  };
+
   const updateQueryText = (value: string) => {
     setQueryText(value);
     setResult(null);
@@ -2966,6 +2961,7 @@ export default function Scheduler() {
                       }
                       className="bg-input-bg border-input-border text-text-body w-full rounded-md border px-3 py-2 font-normal"
                     >
+                      <option value="">Choose a term</option>
                       {sessions.map((session) => (
                         <option key={session.value} value={session.value}>
                           {session.label}
@@ -3218,6 +3214,7 @@ export default function Scheduler() {
                     disabled={!options}
                     className="bg-input-bg border-input-border text-text-body mb-4 w-full rounded-md border px-3 py-2"
                   >
+                    <option value="">Choose a sample…</option>
                     {Object.keys(options?.data_files ?? {}).map((filename) => (
                       <option key={filename} value={filename}>
                         {filename}
@@ -3253,6 +3250,14 @@ export default function Scheduler() {
                 </div>
               </details>
             )}
+
+            <button
+              type="button"
+              onClick={clearCourses}
+              className="border-border-panel text-error hover:bg-error/10 mb-4 w-full rounded-md border px-3 py-2 text-sm font-semibold"
+            >
+              Clear courses
+            </button>
 
             <details className="group border-border-panel rounded-lg border px-3">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -3310,6 +3315,11 @@ export default function Scheduler() {
                   <DisclosureChevron />
                 </summary>
                 <div className="border-border-panel border-t">
+                  <div className="flex justify-end px-3 pt-3">
+                    <button type="button" onClick={clearEnginePreferences} className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold">
+                      Clear engine preferences
+                    </button>
+                  </div>
                   <EffectEditor
                     compact
                     title="Engine preferences"
@@ -3418,6 +3428,11 @@ export default function Scheduler() {
                         <DisclosureChevron />
                       </summary>
                       <div className="border-border-panel bg-panel-bg shadow-dropdown absolute right-0 z-40 mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4">
+                        <div className="mb-3 flex justify-end">
+                          <button type="button" onClick={clearLivePreferences} className="text-error hover:bg-error/10 rounded px-2 py-1 text-xs font-semibold">
+                            Clear live preferences
+                          </button>
+                        </div>
                         <EffectEditor
                           compact
                           title="Live preferences"
