@@ -1,8 +1,9 @@
 import {
+  Fragment,
   useEffect,
   useMemo,
-  useState,
   useRef,
+  useState,
   type CSSProperties,
   type FormEvent,
   type ReactNode,
@@ -112,9 +113,7 @@ function parseCourseKeys(queryText: string): string[] | null {
 }
 
 function getDefaultGroupableCourses(courseKeys: string[]): string[] {
-  return courseKeys.filter((course) =>
-    /(?:T|TUT|TUTORIAL)$/i.test(course),
-  );
+  return courseKeys.filter((course) => /(?:T|TUT|TUTORIAL)$/i.test(course));
 }
 
 function readEffectSections(
@@ -166,10 +165,10 @@ function keepValidSectionEffects(
     const sections = rule.sections;
     return Boolean(
       rule.course &&
-        sections?.length &&
-        sections.every((section) =>
-          availableSections[rule.course ?? ""]?.includes(section),
-        ),
+      sections?.length &&
+      sections.every((section) =>
+        availableSections[rule.course ?? ""]?.includes(section),
+      ),
     );
   });
 }
@@ -196,9 +195,7 @@ function EffectEditor({
     catalog.metrics.find((metric) => metric.id === rule.metric) ??
     catalog.metrics[0];
   const appendTemplate = (templateId: string) => {
-    const template = catalog.templates.find(
-      (item) => item.id === templateId,
-    );
+    const template = catalog.templates.find((item) => item.id === templateId);
     if (template) {
       onChange([...rules, ...template.rules].slice(0, 24));
     }
@@ -217,9 +214,7 @@ function EffectEditor({
   return (
     <fieldset
       aria-label={compact ? title : undefined}
-      className={`mb-5 pt-4 ${
-        compact ? "" : "border-border-panel border-t"
-      }`}
+      className={`mb-5 pt-4 ${compact ? "" : "border-border-panel border-t"}`}
     >
       {compact ? (
         <p className="text-text-muted mb-2 text-xs">{description}</p>
@@ -256,7 +251,7 @@ function EffectEditor({
           const currentCourse =
             rule.course && availableSections[rule.course]
               ? rule.course
-              : courses[0] ?? "";
+              : (courses[0] ?? "");
           const sections = availableSections[currentCourse] ?? [];
           return (
             <article
@@ -270,9 +265,11 @@ function EffectEditor({
                 <button
                   type="button"
                   onClick={() =>
-                    onChange(rules.filter((_, ruleIndex) => ruleIndex !== index))
+                    onChange(
+                      rules.filter((_, ruleIndex) => ruleIndex !== index),
+                    )
                   }
-                  className="text-link rounded px-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  className="text-link focus-visible:outline-primary rounded px-1 text-xs underline focus-visible:outline focus-visible:outline-2"
                   aria-label={`Remove preference ${index + 1}`}
                 >
                   Remove
@@ -291,11 +288,17 @@ function EffectEditor({
                       updateRule(index, {
                         metric: nextMetric.id,
                         action:
-                          nextMetric.kind === "sections" ? "filter" : rule.action,
-                        course: nextMetric.kind === "sections" ? currentCourse : undefined,
+                          nextMetric.kind === "sections"
+                            ? "filter"
+                            : rule.action,
+                        course:
+                          nextMetric.kind === "sections"
+                            ? currentCourse
+                            : undefined,
                         sections:
                           nextMetric.kind === "sections"
-                            ? availableSections[currentCourse]?.slice(0, 1) ?? []
+                            ? (availableSections[currentCourse]?.slice(0, 1) ??
+                              [])
                             : undefined,
                         operator:
                           nextMetric.kind === "sections"
@@ -363,7 +366,8 @@ function EffectEditor({
                           value={rule.operator ?? "gte"}
                           onChange={(event) =>
                             updateRule(index, {
-                              operator: event.currentTarget.value as EffectRule["operator"],
+                              operator: event.currentTarget
+                                .value as EffectRule["operator"],
                             })
                           }
                           className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
@@ -383,7 +387,8 @@ function EffectEditor({
                           value={rule.direction ?? "asc"}
                           onChange={(event) =>
                             updateRule(index, {
-                              direction: event.currentTarget.value as "asc" | "desc",
+                              direction: event.currentTarget.value as
+                                "asc" | "desc",
                             })
                           }
                           className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
@@ -422,7 +427,8 @@ function EffectEditor({
                           const course = event.currentTarget.value;
                           updateRule(index, {
                             course,
-                            sections: availableSections[course]?.slice(0, 1) ?? [],
+                            sections:
+                              availableSections[course]?.slice(0, 1) ?? [],
                           });
                         }}
                         className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded border px-2 py-1.5"
@@ -557,7 +563,7 @@ function EffectEditor({
             },
           ]);
         }}
-        className="text-link mt-2 rounded text-xs font-semibold underline disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        className="text-link focus-visible:outline-primary mt-2 rounded text-xs font-semibold underline focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
       >
         Add a custom preference
       </button>
@@ -565,13 +571,15 @@ function EffectEditor({
   );
 }
 
-function DisclosureChevron() {
+function DisclosureChevron({ open = false }: { open?: boolean } = {}) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 20 20"
       fill="none"
-      className="text-text-muted size-4 shrink-0 transition-transform group-open:rotate-180"
+      className={`text-text-muted size-4 shrink-0 transition-transform ${
+        open ? "rotate-180" : "group-open:rotate-180"
+      }`}
     >
       <path
         d="m5 7.5 5 5 5-5"
@@ -615,7 +623,7 @@ function InfoTip({
       <summary
         aria-label={label}
         title={label}
-        className="border-input-border bg-panel-bg text-text-muted flex h-6 w-6 cursor-help list-none items-center justify-center rounded-full border text-xs font-semibold transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+        className="border-input-border bg-panel-bg text-text-muted hover:text-primary focus-visible:outline-primary flex h-6 w-6 cursor-help list-none items-center justify-center rounded-full border text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden"
       >
         <span aria-hidden="true">?</span>
       </summary>
@@ -714,8 +722,7 @@ function getScheduleRows(
         if (
           position.slot === slot &&
           !positions.some(
-            (next) =>
-              next.day === position.day && next.slot === slot + 1,
+            (next) => next.day === position.day && next.slot === slot + 1,
           ) &&
           !ends[position.day].includes(course)
         ) {
@@ -747,7 +754,9 @@ function isSectionStart(
 ): boolean {
   const positions = sectionCells[course]?.[section] ?? [];
   return (
-    positions.some((position) => position.slot === slot && position.day === day) &&
+    positions.some(
+      (position) => position.slot === slot && position.day === day,
+    ) &&
     !positions.some(
       (position) => position.slot === slot - 1 && position.day === day,
     )
@@ -763,7 +772,9 @@ function isSectionEnd(
 ): boolean {
   const positions = sectionCells[course]?.[section] ?? [];
   return (
-    positions.some((position) => position.slot === slot && position.day === day) &&
+    positions.some(
+      (position) => position.slot === slot && position.day === day,
+    ) &&
     !positions.some(
       (position) => position.slot === slot + 1 && position.day === day,
     )
@@ -827,7 +838,10 @@ function getLiveMetricValue(
     return facts.occupied.reduce((total, day) => {
       return (
         total +
-        [[12, 15], [17, 20]].filter(
+        [
+          [12, 15],
+          [17, 20],
+        ].filter(
           ([startHour, endHour]) =>
             maximumFreeRun(
               day,
@@ -854,10 +868,10 @@ function getLiveMetricValue(
       : 0;
   }
 
-  const startHour = rule.window_start ??
-    (rule.metric === "lunch_break_days" ? 12 : 9);
-  const endHour = rule.window_end ??
-    (rule.metric === "lunch_break_days" ? 15 : 22);
+  const startHour =
+    rule.window_start ?? (rule.metric === "lunch_break_days" ? 12 : 9);
+  const endHour =
+    rule.window_end ?? (rule.metric === "lunch_break_days" ? 15 : 22);
   const start = startHour * facts.slotsPerHour;
   const end = endHour * facts.slotsPerHour;
   if (rule.metric === "lunch_break_days") {
@@ -995,8 +1009,8 @@ function VariantInspectionDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState(0);
-  const [previewVariant, setPreviewVariant] = useState<ScheduleResult | null>(
-    null,
+  const [expandedPreviews, setExpandedPreviews] = useState<Set<number>>(
+    () => new Set(),
   );
   const pageSize = 25;
   const metricById = new Map(metrics.map((metric) => [metric.id, metric]));
@@ -1010,6 +1024,17 @@ function VariantInspectionDialog({
     currentPage * pageSize,
     (currentPage + 1) * pageSize,
   );
+  const togglePreview = (variantIndex: number) => {
+    setExpandedPreviews((current) => {
+      const next = new Set(current);
+      if (next.has(variantIndex)) {
+        next.delete(variantIndex);
+      } else {
+        next.add(variantIndex);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     dialogRef.current?.showModal();
@@ -1041,7 +1066,7 @@ function VariantInspectionDialog({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close possibilities"
-            className="border-input-border rounded border px-2 py-1 text-sm hover:bg-surface-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            className="border-input-border hover:bg-surface-1 focus-visible:outline-primary rounded border px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2"
           >
             Close
           </button>
@@ -1053,8 +1078,8 @@ function VariantInspectionDialog({
           </p>
         ) : (
           <p className="text-text-muted px-4 pt-3 text-xs">
-            No engine ranking preferences were active when these schedules
-            were built.
+            No engine ranking preferences were active when these schedules were
+            built.
             {liveRanked ? " Rows follow the current live ranking." : ""}
           </p>
         )}
@@ -1070,10 +1095,10 @@ function VariantInspectionDialog({
                       : "Possibility"}
                 </th>
                 <th className="border-border-panel sticky top-0 border-b px-3 py-2">
-                  Sections
+                  Schedule
                 </th>
                 <th className="border-border-panel sticky top-0 border-b px-3 py-2">
-                  Actions
+                  Section details
                 </th>
                 {rankingRules.map((rule, ruleIndex) => {
                   const metric = metricById.get(rule.metric);
@@ -1108,77 +1133,110 @@ function VariantInspectionDialog({
               </tr>
             </thead>
             <tbody>
-              {pageVariants.map((variant, pageIndex) => (
-                <tr
-                  key={variant.index}
-                  className="even:bg-surface-1/60 align-top"
-                >
-                  <th className="border-border-panel border-b px-3 py-2 font-medium">
-                    {rankingRules.length > 0
-                      ? `#${variant.index}`
-                      : liveRanked
-                        ? `#${currentPage * pageSize + pageIndex + 1}`
-                        : `Possibility ${variant.index}`}
-                  </th>
-                  <td className="border-border-panel border-b px-3 py-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {variant.assignment.map(({ course, section }) => (
-                        <span
-                          key={course}
-                          style={getCourseStyle(course, courseHues)}
-                          className="scheduler-course-block rounded px-1.5 py-0.5 text-xs"
-                        >
-                          <strong>{courseLabels[course] ?? course}</strong>{" "}
-                          {section || "(no meeting)"}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="border-border-panel border-b px-3 py-2">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewVariant(variant)}
-                        className="text-link hover:text-link-hover rounded text-xs underline"
-                      >
-                        Preview
-                      </button>
-                      <button
-                        type="button"
-                        disabled={groupableCourses.length === 0}
-                        aria-pressed={focusedVariantIndex === variant.index}
-                        aria-label={`Focus schedule possibility ${variant.index}`}
-                        onClick={() => onFocusVariant(variant)}
-                        className="text-link hover:text-link-hover rounded text-xs font-medium underline disabled:opacity-50"
-                      >
-                        {focusedVariantIndex === variant.index
-                          ? "Focused"
-                          : "Focus"}
-                      </button>
-                    </div>
-                  </td>
-                  {rankingRules.map((rule, ruleIndex) => {
-                    const score = variant.scores[ruleIndex];
-                    const metricValue =
-                      typeof score === "number" &&
-                      rule.direction === "desc"
-                        ? -score
-                        : score;
-                    return (
-                      <td
-                        key={`${rule.metric}-${ruleIndex}`}
-                        className="border-border-panel border-b px-3 py-2 tabular-nums"
-                      >
-                        {typeof metricValue === "number"
-                          ? metricValue.toLocaleString(undefined, {
-                              maximumFractionDigits: 2,
-                            })
-                          : (metricValue ?? "—")}
+              {pageVariants.map((variant, pageIndex) => {
+                const previewExpanded = expandedPreviews.has(variant.index);
+                return (
+                  <Fragment key={variant.index}>
+                    <tr className="even:bg-surface-1/60 align-top">
+                      <th className="border-border-panel border-b px-3 py-2 font-medium">
+                        {rankingRules.length > 0
+                          ? `#${variant.index}`
+                          : liveRanked
+                            ? `#${currentPage * pageSize + pageIndex + 1}`
+                            : `Possibility ${variant.index}`}
+                      </th>
+                      <td className="border-border-panel border-b px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            aria-expanded={previewExpanded}
+                            aria-controls={`schedule-preview-${groupIndex}-${variant.index}`}
+                            onClick={() => togglePreview(variant.index)}
+                            className="border-input-border bg-panel-bg hover:bg-surface-1 focus-visible:outline-primary inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
+                          >
+                            <DisclosureChevron open={previewExpanded} />
+                            {previewExpanded ? "Hide preview" : "Preview"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={groupableCourses.length === 0}
+                            aria-pressed={focusedVariantIndex === variant.index}
+                            aria-label={`Focus schedule possibility ${variant.index}`}
+                            onClick={() => onFocusVariant(variant)}
+                            className={`focus-visible:outline-primary inline-flex items-center rounded border px-2.5 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-50 ${
+                              focusedVariantIndex === variant.index
+                                ? "border-primary bg-primary text-white"
+                                : "border-primary text-primary hover:bg-primary/10"
+                            }`}
+                          >
+                            {focusedVariantIndex === variant.index
+                              ? "Selected"
+                              : "Select"}
+                          </button>
+                        </div>
                       </td>
-                    );
-                  })}
-                </tr>
-              ))}
+                      <td className="border-border-panel border-b px-3 py-2">
+                        <details className="group">
+                          <summary className="text-text-muted flex cursor-pointer list-none items-center gap-1 text-xs font-medium [&::-webkit-details-marker]:hidden">
+                            <DisclosureChevron />
+                            {variant.assignment.length} sections
+                          </summary>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {variant.assignment.map(({ course, section }) => (
+                              <span
+                                key={course}
+                                style={getCourseStyle(course, courseHues)}
+                                className="scheduler-course-block rounded px-1.5 py-0.5 text-xs"
+                              >
+                                <strong>
+                                  {courseLabels[course] ?? course}
+                                </strong>{" "}
+                                {section || "(no meeting)"}
+                              </span>
+                            ))}
+                          </div>
+                        </details>
+                      </td>
+                      {rankingRules.map((rule, ruleIndex) => {
+                        const score = variant.scores[ruleIndex];
+                        const metricValue =
+                          typeof score === "number" && rule.direction === "desc"
+                            ? -score
+                            : score;
+                        return (
+                          <td
+                            key={`${rule.metric}-${ruleIndex}`}
+                            className="border-border-panel border-b px-3 py-2 tabular-nums"
+                          >
+                            {typeof metricValue === "number"
+                              ? metricValue.toLocaleString(undefined, {
+                                  maximumFractionDigits: 2,
+                                })
+                              : (metricValue ?? "—")}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                    {previewExpanded && (
+                      <tr>
+                        <td
+                          id={`schedule-preview-${groupIndex}-${variant.index}`}
+                          colSpan={3 + rankingRules.length}
+                          className="border-border-panel bg-surface-1/50 border-b p-3"
+                        >
+                          <ScheduleVariantPreview
+                            variant={variant}
+                            courseHues={courseHues}
+                            courseLabels={courseLabels}
+                            sectionCells={sectionCells}
+                            slotMinutes={slotMinutes}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1211,138 +1269,84 @@ function VariantInspectionDialog({
           </div>
         </footer>
       </div>
-      {previewVariant && (
-        <ScheduleVariantPreviewDialog
-          variant={previewVariant}
-          courseHues={courseHues}
-          courseLabels={courseLabels}
-          sectionCells={sectionCells}
-          slotMinutes={slotMinutes}
-          onClose={() => setPreviewVariant(null)}
-        />
-      )}
     </dialog>
   );
 }
 
-function ScheduleVariantPreviewDialog({
+function ScheduleVariantPreview({
   variant,
   courseHues,
   courseLabels,
   sectionCells,
   slotMinutes,
-  onClose,
 }: {
   variant: ScheduleResult;
   courseHues: Record<string, number>;
   courseLabels: Record<string, string>;
   sectionCells: SectionCells;
   slotMinutes: number;
-  onClose: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const rows = getScheduleRows([variant], variant, sectionCells, slotMinutes);
   const rowHeight = slotMinutes === 60 ? 22 : 12;
 
-  useEffect(() => {
-    dialogRef.current?.showModal();
-  }, []);
-
   return (
-    <dialog
-      ref={dialogRef}
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          dialogRef.current?.close();
-        }
-      }}
-      className="bg-panel-bg text-text-body border-border-panel max-h-[85dvh] w-[min(96vw,64rem)] max-w-none overflow-hidden rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
-    >
-      <div className="flex max-h-[85dvh] flex-col">
-        <header className="border-border-panel flex items-start justify-between gap-4 border-b p-4">
-          <div>
-            <h2 className="font-semibold">Schedule possibility {variant.index}</h2>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {variant.assignment.map(({ course, section }) => (
-                <span
-                  key={course}
-                  style={getCourseStyle(course, courseHues)}
-                  className="scheduler-course-block rounded px-1.5 py-0.5 text-xs"
+    <div className="border-border-panel bg-panel-bg max-h-[26rem] overflow-auto rounded-md border">
+      <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
+        <thead className="bg-surface-1 text-text-secondary sticky top-0">
+          <tr>
+            <th className="w-16 px-2 py-2">Time</th>
+            {DAYS.map((day) => (
+              <th key={day} className="px-2 py-2">
+                {day}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.slot} style={{ height: rowHeight }}>
+              <th
+                className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
+                  row.hourTick ? "border-t" : ""
+                }`}
+              >
+                {row.hourTick ? row.time : ""}
+              </th>
+              {row.cells.map((courses, dayIndex) => (
+                <td
+                  key={DAYS[dayIndex]}
+                  className={`border-border-panel px-1 py-0 align-top ${
+                    row.hourTick ? "border-t" : ""
+                  }`}
                 >
-                  <strong>{courseLabels[course] ?? course}</strong>{" "}
-                  {section || "(no meeting)"}
-                </span>
-              ))}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            className="border-input-border rounded border px-2 py-1 text-sm hover:bg-surface-1"
-          >
-            Close preview
-          </button>
-        </header>
-        <div className="overflow-auto p-4">
-          <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
-            <thead className="bg-surface-1 text-text-secondary">
-              <tr>
-                <th className="w-16 px-2 py-2">Time</th>
-                {DAYS.map((day) => (
-                  <th key={day} className="px-2 py-2">
-                    {day}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.slot} style={{ height: rowHeight }}>
-                  <th
-                    className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
-                      row.hourTick ? "border-t" : ""
-                    }`}
+                  <div
+                    className="flex flex-col gap-0"
+                    style={{ height: rowHeight }}
                   >
-                    {row.hourTick ? row.time : ""}
-                  </th>
-                  {row.cells.map((courses, dayIndex) => (
-                    <td
-                      key={DAYS[dayIndex]}
-                      className={`border-border-panel px-1 py-0 align-top ${
-                        row.hourTick ? "border-t" : ""
-                      }`}
-                    >
-                      <div
-                        className="flex flex-col gap-0"
-                        style={{ height: rowHeight }}
-                      >
-                        {courses.map((course) => {
-                          const isStart = row.starts[dayIndex].includes(course);
-                          const isEnd = row.ends[dayIndex].includes(course);
-                          return (
-                            <span
-                              key={course}
-                              style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.6rem] leading-none font-semibold ${
-                                isStart ? "rounded-t" : ""
-                              } ${isEnd ? "rounded-b" : ""}`}
-                              title={courseLabels[course] ?? course}
-                            >
-                              {isStart ? courseLabels[course] ?? course : null}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </td>
-                  ))}
-                </tr>
+                    {courses.map((course) => {
+                      const isStart = row.starts[dayIndex].includes(course);
+                      const isEnd = row.ends[dayIndex].includes(course);
+                      return (
+                        <span
+                          key={course}
+                          style={getCourseStyle(course, courseHues)}
+                          className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.6rem] leading-none font-semibold ${
+                            isStart ? "rounded-t" : ""
+                          } ${isEnd ? "rounded-b" : ""}`}
+                          title={courseLabels[course] ?? course}
+                        >
+                          {isStart ? (courseLabels[course] ?? course) : null}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </td>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </dialog>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -1412,10 +1416,7 @@ function ScheduleGroupCard({
       )?.section;
       return section === undefined ? [] : [{ course, section }];
     });
-  const fixedAssignments = [
-    ...group.common_assignment,
-    ...resolvedAssignments,
-  ];
+  const fixedAssignments = [...group.common_assignment, ...resolvedAssignments];
   const rows = getScheduleRows(
     visibleVariants,
     representative,
@@ -1423,19 +1424,12 @@ function ScheduleGroupCard({
     slotMinutes,
   );
   const minRowHeight =
-    slotMinutes === 60
-      ? MIN_HOURLY_ROW_HEIGHT
-      : MIN_TEN_MINUTE_ROW_HEIGHT;
+    slotMinutes === 60 ? MIN_HOURLY_ROW_HEIGHT : MIN_TEN_MINUTE_ROW_HEIGHT;
   const maxRowHeight =
-    slotMinutes === 60
-      ? MAX_HOURLY_ROW_HEIGHT
-      : MAX_TEN_MINUTE_ROW_HEIGHT;
+    slotMinutes === 60 ? MAX_HOURLY_ROW_HEIGHT : MAX_TEN_MINUTE_ROW_HEIGHT;
   const baseRowHeight = Math.min(
     maxRowHeight,
-    Math.max(
-      minRowHeight,
-      TARGET_TIMETABLE_HEIGHT / rows.length,
-    ),
+    Math.max(minRowHeight, TARGET_TIMETABLE_HEIGHT / rows.length),
   );
 
   const ghostBlocks = new Map<string, Map<string, GhostChoice>>();
@@ -1462,9 +1456,9 @@ function ScheduleGroupCard({
         (course) => !varyingCourses.includes(course),
       ).length;
       const ghostCourses = new Set(
-        [
-          ...(ghostBlocks.get(`${row.slot}-${day}`)?.values() ?? []),
-        ].map(({ course }) => course),
+        [...(ghostBlocks.get(`${row.slot}-${day}`)?.values() ?? [])].map(
+          ({ course }) => course,
+        ),
       );
       maxStackCount = Math.max(maxStackCount, fixedCount + ghostCourses.size);
     });
@@ -1524,9 +1518,7 @@ function ScheduleGroupCard({
                 <strong>{courseLabels[course] ?? course}</strong>{" "}
                 {section || "(no meeting)"}
                 {isFocused && (
-                  <span className="text-text-muted ml-1 font-medium">
-                    Kept
-                  </span>
+                  <span className="text-text-muted ml-1 font-medium">Kept</span>
                 )}
               </span>
             );
@@ -1577,16 +1569,14 @@ function ScheduleGroupCard({
                     className="scheduler-course-block border-input-border max-w-32 rounded border px-1.5 py-1 text-xs"
                   >
                     <option value={ANY_SECTION}>Any</option>
-                    {[...(choicesByCourse.get(course) ?? [])].map(
-                      (section) => (
-                        <option
-                          key={section || EMPTY_SECTION}
-                          value={section || EMPTY_SECTION}
-                        >
-                          {section || "(no meeting)"}
-                        </option>
-                      ),
-                    )}
+                    {[...(choicesByCourse.get(course) ?? [])].map((section) => (
+                      <option
+                        key={section || EMPTY_SECTION}
+                        value={section || EMPTY_SECTION}
+                      >
+                        {section || "(no meeting)"}
+                      </option>
+                    ))}
                   </select>
                 </label>
               );
@@ -1626,188 +1616,192 @@ function ScheduleGroupCard({
             {rows.map((row) => {
               const rowHeight = rowHeights.get(row.slot) ?? baseRowHeight;
               return (
-              <tr key={row.slot} style={{ height: rowHeight }}>
-                <th
-                  className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
-                    row.hourTick ? "border-t" : ""
-                  }`}
-                >
-                  {row.hourTick ? row.time : ""}
-                </th>
-                {row.cells.map((courses, dayIndex) => {
-                  const fixedCourses = courses.filter(
-                    (course) => !varyingCourses.includes(course),
-                  );
-                  const ghosts = [
-                    ...(ghostBlocks.get(`${row.slot}-${dayIndex}`)?.values() ??
-                      []),
-                  ];
-                  const ghostGroups = new Map<string, string[]>();
-                  ghosts.forEach(({ course, section }) => {
-                    const sections = ghostGroups.get(course) ?? [];
-                    if (!sections.includes(section)) {
-                      sections.push(section);
-                    }
-                    ghostGroups.set(course, sections);
-                  });
+                <tr key={row.slot} style={{ height: rowHeight }}>
+                  <th
+                    className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
+                      row.hourTick ? "border-t" : ""
+                    }`}
+                  >
+                    {row.hourTick ? row.time : ""}
+                  </th>
+                  {row.cells.map((courses, dayIndex) => {
+                    const fixedCourses = courses.filter(
+                      (course) => !varyingCourses.includes(course),
+                    );
+                    const ghosts = [
+                      ...(ghostBlocks
+                        .get(`${row.slot}-${dayIndex}`)
+                        ?.values() ?? []),
+                    ];
+                    const ghostGroups = new Map<string, string[]>();
+                    ghosts.forEach(({ course, section }) => {
+                      const sections = ghostGroups.get(course) ?? [];
+                      if (!sections.includes(section)) {
+                        sections.push(section);
+                      }
+                      ghostGroups.set(course, sections);
+                    });
 
-                  return (
-                    <td
-                      key={DAYS[dayIndex]}
-                      className={`border-border-panel px-1 py-0 align-top ${
-                        row.hourTick ? "border-t" : ""
-                      }`}
-                    >
-                      <div
-                        className="flex flex-col gap-0"
-                        style={{ height: rowHeight }}
+                    return (
+                      <td
+                        key={DAYS[dayIndex]}
+                        className={`border-border-panel px-1 py-0 align-top ${
+                          row.hourTick ? "border-t" : ""
+                        }`}
                       >
-                        {fixedCourses.map((course) => {
-                          const isStart = row.starts[dayIndex].includes(course);
-                          const isEnd = row.ends[dayIndex].includes(course);
-                          const isFocused = Object.hasOwn(
-                            focusedSections,
-                            course,
-                          );
-                          return isFocused ? (
-                            <button
-                              key={course}
-                              type="button"
-                              title={`${courseLabels[course] ?? course} section is kept; click to allow any section`}
-                              aria-label={`Allow any section for ${courseLabels[course] ?? course}; current section ${focusedSections[course] || "has no meeting"}`}
-                              onClick={() =>
-                                onFocusChange(group.index, course, null)
-                              }
-                              style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-primary/40 px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                                isStart ? "rounded-t border-t-2" : ""
-                              } ${isEnd ? "rounded-b border-b-2" : ""}`}
-                            >
-                              {isStart ? (
-                                <>
-                                  {courseLabels[course] ?? course}
-                                  <span className="text-text-muted ml-1 font-normal">
-                                    Kept
-                                  </span>
-                                </>
-                              ) : null}
-                            </button>
-                          ) : (
-                            <span
-                              key={course}
-                              title={courseLabels[course] ?? course}
-                              style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold ${
-                                isStart ? "rounded-t" : ""
-                              } ${isEnd ? "rounded-b" : ""}`}
-                            >
-                              {isStart ? courseLabels[course] ?? course : null}
-                            </span>
-                          );
-                        })}
-                        {[...ghostGroups].map(([course, sections]) => {
-                          const isStart = sections.some((section) =>
-                            isSectionStart(
-                              sectionCells,
+                        <div
+                          className="flex flex-col gap-0"
+                          style={{ height: rowHeight }}
+                        >
+                          {fixedCourses.map((course) => {
+                            const isStart =
+                              row.starts[dayIndex].includes(course);
+                            const isEnd = row.ends[dayIndex].includes(course);
+                            const isFocused = Object.hasOwn(
+                              focusedSections,
                               course,
-                              section,
-                              row.slot,
-                              dayIndex,
-                            ),
-                          );
-                          const isEnd = sections.some((section) =>
-                            isSectionEnd(
-                              sectionCells,
-                              course,
-                              section,
-                              row.slot,
-                              dayIndex,
-                            ),
-                          );
-                          const groupClass = `scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-dashed border-input-border px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                            isStart ? "rounded-t border-t" : ""
-                          } ${isEnd ? "rounded-b border-b" : ""}`;
+                            );
+                            return isFocused ? (
+                              <button
+                                key={course}
+                                type="button"
+                                title={`${courseLabels[course] ?? course} section is kept; click to allow any section`}
+                                aria-label={`Allow any section for ${courseLabels[course] ?? course}; current section ${focusedSections[course] || "has no meeting"}`}
+                                onClick={() =>
+                                  onFocusChange(group.index, course, null)
+                                }
+                                style={getCourseStyle(course, courseHues)}
+                                className={`scheduler-course-block border-primary/40 focus-visible:outline-primary flex min-h-0 flex-1 items-center justify-center border-x px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 ${
+                                  isStart ? "rounded-t border-t-2" : ""
+                                } ${isEnd ? "rounded-b border-b-2" : ""}`}
+                              >
+                                {isStart ? (
+                                  <>
+                                    {courseLabels[course] ?? course}
+                                    <span className="text-text-muted ml-1 font-normal">
+                                      Kept
+                                    </span>
+                                  </>
+                                ) : null}
+                              </button>
+                            ) : (
+                              <span
+                                key={course}
+                                title={courseLabels[course] ?? course}
+                                style={getCourseStyle(course, courseHues)}
+                                className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold ${
+                                  isStart ? "rounded-t" : ""
+                                } ${isEnd ? "rounded-b" : ""}`}
+                              >
+                                {isStart
+                                  ? (courseLabels[course] ?? course)
+                                  : null}
+                              </span>
+                            );
+                          })}
+                          {[...ghostGroups].map(([course, sections]) => {
+                            const isStart = sections.some((section) =>
+                              isSectionStart(
+                                sectionCells,
+                                course,
+                                section,
+                                row.slot,
+                                dayIndex,
+                              ),
+                            );
+                            const isEnd = sections.some((section) =>
+                              isSectionEnd(
+                                sectionCells,
+                                course,
+                                section,
+                                row.slot,
+                                dayIndex,
+                              ),
+                            );
+                            const groupClass = `scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-dashed border-input-border px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] opacity-55 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                              isStart ? "rounded-t border-t" : ""
+                            } ${isEnd ? "rounded-b border-b" : ""}`;
 
-                          if (sections.length > 1) {
-                            if (!isStart) {
+                            if (sections.length > 1) {
+                              if (!isStart) {
+                                return (
+                                  <span
+                                    key={course}
+                                    title={`${sections.length} sections overlap in this time block`}
+                                    style={getCourseStyle(course, courseHues)}
+                                    className={groupClass}
+                                  />
+                                );
+                              }
+
+                              const currentSection = focusedSections[course];
+                              const selectedSection =
+                                currentSection !== undefined &&
+                                sections.includes(currentSection)
+                                  ? currentSection || EMPTY_SECTION
+                                  : ANY_SECTION;
                               return (
-                                <span
+                                <select
                                   key={course}
+                                  aria-label={`Choose ${courseLabels[course] ?? course} section at ${row.time} on ${DAYS[dayIndex]}`}
                                   title={`${sections.length} sections overlap in this time block`}
+                                  value={selectedSection}
+                                  onChange={(event) => {
+                                    const value = event.currentTarget.value;
+                                    onFocusChange(
+                                      group.index,
+                                      course,
+                                      value === ANY_SECTION
+                                        ? null
+                                        : value === EMPTY_SECTION
+                                          ? ""
+                                          : value,
+                                    );
+                                  }}
                                   style={getCourseStyle(course, courseHues)}
                                   className={groupClass}
-                                />
+                                >
+                                  <option value={ANY_SECTION}>
+                                    Choose from {sections.length} sections
+                                  </option>
+                                  {sections.map((section) => (
+                                    <option
+                                      key={section || EMPTY_SECTION}
+                                      value={section || EMPTY_SECTION}
+                                    >
+                                      {section || "(no meeting)"}
+                                    </option>
+                                  ))}
+                                </select>
                               );
                             }
 
-                            const currentSection = focusedSections[course];
-                            const selectedSection =
-                              currentSection !== undefined &&
-                              sections.includes(currentSection)
-                                ? currentSection || EMPTY_SECTION
-                                : ANY_SECTION;
+                            const section = sections[0];
                             return (
-                              <select
+                              <button
                                 key={course}
-                                aria-label={`Choose ${courseLabels[course] ?? course} section at ${row.time} on ${DAYS[dayIndex]}`}
-                                title={`${sections.length} sections overlap in this time block`}
-                                value={selectedSection}
-                                onChange={(event) => {
-                                  const value = event.currentTarget.value;
-                                  onFocusChange(
-                                    group.index,
-                                    course,
-                                    value === ANY_SECTION
-                                      ? null
-                                      : value === EMPTY_SECTION
-                                        ? ""
-                                        : value,
-                                  );
-                                }}
+                                type="button"
+                                title={`Choose ${section || "no meeting"} for ${courseLabels[course] ?? course}`}
+                                aria-label={`Keep ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
+                                onClick={() =>
+                                  onFocusChange(group.index, course, section)
+                                }
                                 style={getCourseStyle(course, courseHues)}
-                                className={groupClass}
+                                className={`${groupClass} border-dashed`}
                               >
-                                <option value={ANY_SECTION}>
-                                  Choose from {sections.length} sections
-                                </option>
-                                {sections.map((section) => (
-                                  <option
-                                    key={section || EMPTY_SECTION}
-                                    value={section || EMPTY_SECTION}
-                                  >
+                                {isStart ? (
+                                  <span className="block font-semibold whitespace-nowrap">
                                     {section || "(no meeting)"}
-                                  </option>
-                                ))}
-                              </select>
+                                  </span>
+                                ) : null}
+                              </button>
                             );
-                          }
-
-                          const section = sections[0];
-                          return (
-                            <button
-                              key={course}
-                              type="button"
-                              title={`Choose ${section || "no meeting"} for ${courseLabels[course] ?? course}`}
-                              aria-label={`Keep ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
-                              onClick={() =>
-                                onFocusChange(group.index, course, section)
-                              }
-                              style={getCourseStyle(course, courseHues)}
-                              className={`${groupClass} border-dashed`}
-                            >
-                              {isStart ? (
-                                <span className="block whitespace-nowrap font-semibold">
-                                  {section || "(no meeting)"}
-                                </span>
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
+                          })}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
               );
             })}
           </tbody>
@@ -1992,10 +1986,9 @@ export default function Scheduler() {
       setCourseError("");
       try {
         const params = new URLSearchParams({ q: query });
-        const response = await fetch(
-          `/api/scheduler/search?${params}`,
-          { signal: controller.signal },
-        );
+        const response = await fetch(`/api/scheduler/search?${params}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) {
           throw new Error(await responseError(response));
         }
@@ -2035,10 +2028,7 @@ export default function Scheduler() {
     setCourseError("");
     setLoadingCourseCode(course.code);
     try {
-      const offerings = await loadCourseOfferings(
-        course.code,
-        selectedSession,
-      );
+      const offerings = await loadCourseOfferings(course.code, selectedSession);
       if (offerings.components.length === 0) {
         throw new Error(
           `${course.code} has no sections with schedulable meeting times in this term.`,
@@ -2357,7 +2347,7 @@ export default function Scheduler() {
     <div className="bg-page-bg text-text-body min-h-full px-4 py-6 font-sans sm:px-6">
       <div className="mx-auto max-w-7xl">
         <header className="mb-6">
-          <p className="text-text-muted mb-1 text-sm font-semibold uppercase tracking-wider">
+          <p className="text-text-muted mb-1 text-sm font-semibold tracking-wider uppercase">
             Course planning
           </p>
           <h1 className="text-3xl font-semibold">Scheduler</h1>
@@ -2410,12 +2400,13 @@ export default function Scheduler() {
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                     <span>Term</span>
                     <span className="text-text-muted min-w-0 truncate text-xs font-normal">
-                      {sessions.find((session) => session.value === selectedSession)
-                        ?.label ?? "Choose a term"}
+                      {sessions.find(
+                        (session) => session.value === selectedSession,
+                      )?.label ?? "Choose a term"}
                     </span>
                     <DisclosureChevron />
                   </summary>
-                  <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
+                  <div className="border-border-panel space-y-2 border-t pt-3 pb-3">
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor="scheduler-session"
@@ -2466,7 +2457,7 @@ export default function Scheduler() {
                     </span>
                     <DisclosureChevron />
                   </summary>
-                  <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
+                  <div className="border-border-panel space-y-2 border-t pt-3 pb-3">
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor="scheduler-course-search"
@@ -2569,7 +2560,8 @@ export default function Scheduler() {
                       </span>
                       <span className="text-text-muted shrink-0 text-xs font-normal">
                         {course.components.reduce(
-                          (count, component) => count + component.sections.length,
+                          (count, component) =>
+                            count + component.sections.length,
                           0,
                         )}{" "}
                         sections
@@ -2578,7 +2570,7 @@ export default function Scheduler() {
                       </span>
                       <DisclosureChevron />
                     </summary>
-                    <div className="border-border-panel space-y-3 border-t pb-3 pt-3">
+                    <div className="border-border-panel space-y-3 border-t pt-3 pb-3">
                       <div className="flex items-center justify-between gap-2">
                         {course.description ? (
                           <InfoTip
@@ -2594,7 +2586,7 @@ export default function Scheduler() {
                           aria-label={`Remove ${course.code}`}
                           onClick={() => removeCourse(course.code)}
                           disabled={isRefreshingCourses}
-                          className="text-link hover:text-link-hover shrink-0 rounded px-1 py-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                          className="text-link hover:text-link-hover focus-visible:outline-primary shrink-0 rounded px-1 py-1 text-xs underline focus-visible:outline focus-visible:outline-2"
                         >
                           Remove course
                         </button>
@@ -2638,12 +2630,12 @@ export default function Scheduler() {
                       )}
                       {course.tba_sections > 0 && (
                         <details className="text-warning-text rounded border px-2 text-xs">
-                          <summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                          <summary className="focus-visible:outline-primary cursor-pointer rounded focus-visible:outline focus-visible:outline-2">
                             {course.tba_sections} section
                             {course.tba_sections === 1 ? "" : "s"} have unknown
                             meeting times
                           </summary>
-                          <p className="pb-2 pt-1">
+                          <p className="pt-1 pb-2">
                             Sections without known meeting times are omitted
                             from schedule generation.
                           </p>
@@ -2654,8 +2646,8 @@ export default function Scheduler() {
                 ))}
                 {selectedCourses.length === 0 && !courseError && (
                   <p className="text-text-muted text-xs">
-                    Search for a course and add it to see its course
-                    information and sections.
+                    Search for a course and add it to see its course information
+                    and sections.
                   </p>
                 )}
               </div>
@@ -2670,7 +2662,7 @@ export default function Scheduler() {
                     <DisclosureChevron />
                   </span>
                 </summary>
-                <div className="border-border-panel space-y-3 border-t pb-3 pt-3">
+                <div className="border-border-panel space-y-3 border-t pt-3 pb-3">
                   <div className="mb-2 flex items-center gap-2">
                     <label
                       htmlFor="scheduler-data-file"
@@ -2736,7 +2728,7 @@ export default function Scheduler() {
                 </span>
                 <DisclosureChevron />
               </summary>
-              <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
+              <div className="border-border-panel space-y-2 border-t pt-3 pb-3">
                 <p className="text-text-muted text-xs">
                   Selected components can vary between schedules; others stay
                   the same.
@@ -2806,7 +2798,7 @@ export default function Scheduler() {
                   </span>
                   <DisclosureChevron />
                 </summary>
-                <div className="border-border-panel flex items-center gap-2 border-t pb-3 pt-3">
+                <div className="border-border-panel flex items-center gap-2 border-t pt-3 pb-3">
                   <label
                     htmlFor="scheduler-result-limit"
                     className="text-sm font-semibold"
@@ -2814,8 +2806,8 @@ export default function Scheduler() {
                     Maximum schedule options
                   </label>
                   <InfoTip label="About the schedule option limit">
-                    This controls how many different schedule options are
-                    shown. Searching for more options may take longer.
+                    This controls how many different schedule options are shown.
+                    Searching for more options may take longer.
                   </InfoTip>
                   <input
                     id="scheduler-result-limit"
@@ -2842,7 +2834,11 @@ export default function Scheduler() {
             </div>
           </form>
 
-          <section aria-live="polite" aria-busy={isBuilding} className="min-w-0">
+          <section
+            aria-live="polite"
+            aria-busy={isBuilding}
+            className="min-w-0"
+          >
             {error && (
               <div
                 role="alert"
@@ -2879,7 +2875,7 @@ export default function Scheduler() {
                     <details className="group close-on-outclick relative shrink-0">
                       <summary
                         title="Filter and reorder the schedules already returned"
-                        className="border-border-panel bg-panel-bg text-text-secondary flex cursor-pointer list-none items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold shadow-sm hover:bg-surface-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+                        className="border-border-panel bg-panel-bg text-text-secondary hover:bg-surface-1 focus-visible:outline-primary flex cursor-pointer list-none items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold shadow-sm focus-visible:outline focus-visible:outline-2 [&::-webkit-details-marker]:hidden"
                       >
                         Live preferences
                         <span className="bg-surface-1 text-text-muted rounded-full px-2 py-0.5 text-xs">
@@ -2907,8 +2903,8 @@ export default function Scheduler() {
                     className="border-warning-border bg-warning-bg text-warning-text mb-4 rounded-lg border p-3 text-sm"
                   >
                     Search reached a safety limit. These results may be
-                    incomplete; remove courses or narrow the section choices
-                    for a more complete search.
+                    incomplete; remove courses or narrow the section choices for
+                    a more complete search.
                   </p>
                 )}
                 {visibleGroups.length === 0 ? (
