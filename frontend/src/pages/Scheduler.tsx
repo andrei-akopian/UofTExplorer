@@ -179,6 +179,7 @@ function EffectEditor({
   onChange,
   catalog,
   availableSections,
+  compact = false,
 }: {
   title: string;
   description: string;
@@ -186,6 +187,7 @@ function EffectEditor({
   onChange: (rules: EffectRule[]) => void;
   catalog: EffectCatalog;
   availableSections: Record<string, string[]>;
+  compact?: boolean;
 }) {
   const idPrefix = title.toLowerCase().replace(/\s+/g, "-");
   const metricFor = (rule: EffectRule) =>
@@ -211,13 +213,22 @@ function EffectEditor({
   };
 
   return (
-    <fieldset className="border-border-panel mb-5 border-t pt-4">
-      <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        {title}
-        <InfoTip label={`About ${title.toLowerCase()}`}>
-          {description}
-        </InfoTip>
-      </legend>
+    <fieldset
+      aria-label={compact ? title : undefined}
+      className={`mb-5 pt-4 ${
+        compact ? "" : "border-border-panel border-t"
+      }`}
+    >
+      {compact ? (
+        <p className="text-text-muted mb-2 text-xs">{description}</p>
+      ) : (
+        <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          {title}
+          <InfoTip label={`About ${title.toLowerCase()}`}>
+            {description}
+          </InfoTip>
+        </legend>
+      )}
       <label className="sr-only" htmlFor={`${idPrefix}-template`}>
         Add a preference template
       </label>
@@ -549,6 +560,25 @@ function EffectEditor({
         Add a custom preference
       </button>
     </fieldset>
+  );
+}
+
+function DisclosureChevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      className="text-text-muted size-4 shrink-0 transition-transform group-open:rotate-180"
+    >
+      <path
+        d="m5 7.5 5 5 5-5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+    </svg>
   );
 }
 
@@ -999,7 +1029,7 @@ function ScheduleGroupCard({
     slotMinutes === 60
       ? MAX_HOURLY_ROW_HEIGHT
       : MAX_TEN_MINUTE_ROW_HEIGHT;
-  const rowHeight = Math.min(
+  const baseRowHeight = Math.min(
     maxRowHeight,
     Math.max(
       minRowHeight,
@@ -1015,16 +1045,42 @@ function ScheduleGroupCard({
       }
       sectionCells[course]?.[section]?.forEach(({ slot, day }) => {
         const cellKey = `${slot}-${day}`;
-        const choices = ghostBlocks.get(cellKey) ?? new Map<string, GhostChoice>();
+        const choices =
+          ghostBlocks.get(cellKey) ?? new Map<string, GhostChoice>();
         choices.set(JSON.stringify([course, section]), { course, section });
         ghostBlocks.set(cellKey, choices);
       });
     });
   });
 
+  const rowHeights = new Map<number, number>();
+  rows.forEach((row) => {
+    let maxStackCount = 0;
+    row.cells.forEach((courses, day) => {
+      const fixedCount = courses.filter(
+        (course) => !varyingCourses.includes(course),
+      ).length;
+      const ghostCourses = new Set(
+        [
+          ...(ghostBlocks.get(`${row.slot}-${day}`)?.values() ?? []),
+        ].map(({ course }) => course),
+      );
+      maxStackCount = Math.max(maxStackCount, fixedCount + ghostCourses.size);
+    });
+    rowHeights.set(
+      row.slot,
+      maxStackCount > 2
+        ? Math.max(
+            baseRowHeight,
+            Math.max(minRowHeight, MIN_HOURLY_ROW_HEIGHT) * maxStackCount,
+          )
+        : baseRowHeight,
+    );
+  });
+
   return (
     <article className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border">
-      <div className="border-border-panel flex flex-col gap-3 border-b p-4">
+      <div className="border-border-panel flex flex-col gap-2 border-b p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Schedule option {group.index}</h2>
           <span className="text-text-muted text-sm">
@@ -1061,7 +1117,7 @@ function ScheduleGroupCard({
         </div>
         {(varyingCourses.length > 0 ||
           Object.keys(focusedSections).length > 0) && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="border-border-panel bg-surface-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-2 py-1.5">
             {varyingCourses.map((course) => {
               const currentSection = focusedSections[course];
               const selectValue =
@@ -1071,12 +1127,19 @@ function ScheduleGroupCard({
               return (
                 <label
                   key={course}
-                  className="text-text-muted flex items-center gap-2 text-xs"
+                  className="text-text-muted flex min-w-0 items-center gap-1.5 text-xs"
                 >
-                  Keep section for {courseLabels[course] ?? course}
+                  <span
+                    title={courseLabels[course] ?? course}
+                    style={getCourseStyle(course, courseHues)}
+                    className="scheduler-course-block max-w-28 truncate rounded px-1 py-0.5 font-medium"
+                  >
+                    {courseLabels[course] ?? course}
+                  </span>
                   <select
                     aria-label={`Keep section for ${courseLabels[course] ?? course}`}
                     value={selectValue}
+                    style={getCourseStyle(course, courseHues)}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
                       onFocusChange(
@@ -1089,9 +1152,9 @@ function ScheduleGroupCard({
                             : value,
                       );
                     }}
-                    className="bg-input-bg border-input-border text-text-body max-w-56 rounded-md border px-2 py-1.5"
+                    className="scheduler-course-block border-input-border max-w-32 rounded border px-1.5 py-1 text-xs"
                   >
-                    <option value={ANY_SECTION}>Any section</option>
+                    <option value={ANY_SECTION}>Any</option>
                     {[...(choicesByCourse.get(course) ?? [])].map(
                       (section) => (
                         <option
@@ -1106,22 +1169,23 @@ function ScheduleGroupCard({
                 </label>
               );
             })}
+            {varyingCourses.length > 0 && (
+              <span className="text-text-muted text-[11px]">
+                Click a faint block to keep it.
+              </span>
+            )}
             {Object.keys(focusedSections).length > 0 && (
               <button
                 type="button"
                 onClick={() => onFocusChange(group.index, "", null)}
-                className="text-link hover:text-link-hover text-xs underline"
+                aria-label="Clear kept sections"
+                title="Clear kept sections"
+                className="text-link hover:text-link-hover ml-auto rounded px-1 text-xs underline"
               >
-                Clear kept sections
+                Clear
               </button>
             )}
           </div>
-        )}
-        {varyingCourses.length > 0 && (
-          <p className="text-text-muted text-xs">
-            Faint blocks are other section choices. Choose one to keep it while
-            exploring other class sections.
-          </p>
         )}
       </div>
       <div className="overflow-x-auto">
@@ -1137,7 +1201,9 @@ function ScheduleGroupCard({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {rows.map((row) => {
+              const rowHeight = rowHeights.get(row.slot) ?? baseRowHeight;
+              return (
               <tr key={row.slot} style={{ height: rowHeight }}>
                 <th
                   className={`border-border-panel text-text-muted px-2 py-0 font-medium ${
@@ -1320,7 +1386,8 @@ function ScheduleGroupCard({
                   );
                 })}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -1882,192 +1949,217 @@ export default function Scheduler() {
             </div>
 
             {inputMode === "courses" ? (
-              <div className="mb-5 space-y-4">
-                <div>
-                  <div className="mb-1 flex items-center gap-2">
-                    <label
-                      htmlFor="scheduler-session"
-                      className="text-sm font-semibold"
+              <div className="mb-5 space-y-2">
+                <details
+                  open
+                  className="group border-border-panel bg-surface-1 rounded-lg border px-3"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    <span>Term</span>
+                    <span className="text-text-muted min-w-0 truncate text-xs font-normal">
+                      {sessions.find((session) => session.value === selectedSession)
+                        ?.label ?? "Choose a term"}
+                    </span>
+                    <DisclosureChevron />
+                  </summary>
+                  <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="scheduler-session"
+                        className="text-sm font-semibold"
+                      >
+                        Academic session
+                      </label>
+                      <InfoTip label="About choosing a term">
+                        Schedules cover one term at a time. Full-year planning
+                        is not available yet.
+                      </InfoTip>
+                    </div>
+                    <select
+                      id="scheduler-session"
+                      value={selectedSession}
+                      onChange={(event) =>
+                        void changeSession(event.currentTarget.value)
+                      }
+                      disabled={
+                        sessions.length === 0 ||
+                        isRefreshingCourses ||
+                        Boolean(loadingCourseCode)
+                      }
+                      className="bg-input-bg border-input-border text-text-body w-full rounded-md border px-3 py-2 font-normal"
                     >
-                      Term
-                    </label>
-                    <InfoTip label="About choosing a term">
-                      Schedules cover one term at a time. Full-year planning
-                      is not available yet.
-                    </InfoTip>
+                      {sessions.map((session) => (
+                        <option key={session.value} value={session.value}>
+                          {session.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <select
-                    id="scheduler-session"
-                    value={selectedSession}
-                    onChange={(event) =>
-                      void changeSession(event.currentTarget.value)
-                    }
-                    disabled={
-                      sessions.length === 0 ||
-                      isRefreshingCourses ||
-                      Boolean(loadingCourseCode)
-                    }
-                    className="bg-input-bg border-input-border text-text-body mt-1 w-full rounded-md border px-3 py-2 font-normal"
-                  >
-                    {sessions.map((session) => (
-                      <option key={session.value} value={session.value}>
-                        {session.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                </details>
                 {sessionError && (
-                  <p role="alert" className="text-error text-xs">
+                  <p role="alert" className="text-error px-1 text-xs">
                     {sessionError}
                   </p>
                 )}
 
-                <div>
-                  <div className="mb-2 flex items-center gap-2">
-                    <label
-                      htmlFor="scheduler-course-search"
-                      className="text-sm font-semibold"
-                    >
-                      Add a course
-                    </label>
-                    <InfoTip label="About saved course information">
-                      Course sections are saved and reused for seven days
-                      after their first lookup to avoid repeated requests to
-                      the timetable service.
-                    </InfoTip>
-                  </div>
-                  <input
-                    id="scheduler-course-search"
-                    type="search"
-                    value={courseSearch}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      setCourseSearch(value);
-                      setCourseResults([]);
-                      setCourseError("");
-                      setIsSearchingCourses(value.trim().length >= 2);
-                    }}
-                    placeholder="Search by course code or title"
-                    disabled={!selectedSession || isRefreshingCourses}
-                    className="bg-input-bg border-input-border text-text-body w-full rounded-md border px-3 py-2"
-                  />
-                  {isSearchingCourses && (
-                    <p role="status" className="text-text-muted mt-2 text-xs">
-                      Searching the local course catalog…
-                    </p>
-                  )}
-                  {courseResults.length > 0 && (
-                    <ul className="border-border-panel bg-panel-bg mt-2 max-h-56 divide-y overflow-y-auto rounded-md border">
-                      {courseResults.map((course) => {
-                        const alreadyAdded = selectedCourses.some(
-                          (selected) => selected.code === course.code,
-                        );
-                        return (
-                          <li key={course.code}>
-                            <button
-                              type="button"
-                              disabled={
-                                alreadyAdded ||
-                                Boolean(loadingCourseCode) ||
-                                isRefreshingCourses
-                              }
-                              onClick={() => void addCourse(course)}
-                              className="hover:bg-surface-1 flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-sm disabled:opacity-50"
-                            >
-                              <span>
-                                <strong>{course.code}</strong>
-                                <span className="text-text-muted ml-2">
-                                  {course.title}
-                                </span>
-                              </span>
-                              <span className="text-link shrink-0">
-                                {alreadyAdded
-                                  ? "Added"
-                                  : loadingCourseCode === course.code
-                                    ? "Loading…"
-                                    : "Add"}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  {courseSearch.trim().length >= 2 &&
-                    !isSearchingCourses &&
-                    courseResults.length === 0 &&
-                    !courseError && (
-                      <p className="text-text-muted mt-2 text-xs">
-                        No matching courses found.
+                <details
+                  open
+                  className="group border-border-panel bg-surface-1 rounded-lg border px-3"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    <span>Add a course</span>
+                    <span className="text-text-muted text-xs font-normal">
+                      {selectedCourses.length} added
+                    </span>
+                    <DisclosureChevron />
+                  </summary>
+                  <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="scheduler-course-search"
+                        className="text-sm font-semibold"
+                      >
+                        Search courses
+                      </label>
+                      <InfoTip label="About saved course information">
+                        Course sections are saved and reused for seven days
+                        after their first lookup to avoid repeated requests to
+                        the timetable service.
+                      </InfoTip>
+                    </div>
+                    <input
+                      id="scheduler-course-search"
+                      type="search"
+                      value={courseSearch}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setCourseSearch(value);
+                        setCourseResults([]);
+                        setCourseError("");
+                        setIsSearchingCourses(value.trim().length >= 2);
+                      }}
+                      placeholder="Search by course code or title"
+                      disabled={!selectedSession || isRefreshingCourses}
+                      className="bg-input-bg border-input-border text-text-body w-full rounded-md border px-3 py-2"
+                    />
+                    {isSearchingCourses && (
+                      <p role="status" className="text-text-muted text-xs">
+                        Searching the local course catalog…
                       </p>
                     )}
-                  {courseError && (
-                    <p role="alert" className="text-error mt-2 text-xs">
-                      {courseError}
-                    </p>
-                  )}
-                </div>
+                    {courseResults.length > 0 && (
+                      <ul className="border-border-panel bg-panel-bg max-h-56 divide-y overflow-y-auto rounded-md border">
+                        {courseResults.map((course) => {
+                          const alreadyAdded = selectedCourses.some(
+                            (selected) => selected.code === course.code,
+                          );
+                          return (
+                            <li key={course.code}>
+                              <button
+                                type="button"
+                                disabled={
+                                  alreadyAdded ||
+                                  Boolean(loadingCourseCode) ||
+                                  isRefreshingCourses
+                                }
+                                onClick={() => void addCourse(course)}
+                                className="hover:bg-surface-1 flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-sm disabled:opacity-50"
+                              >
+                                <span>
+                                  <strong>{course.code}</strong>
+                                  <span className="text-text-muted ml-2">
+                                    {course.title}
+                                  </span>
+                                </span>
+                                <span className="text-link shrink-0">
+                                  {alreadyAdded
+                                    ? "Added"
+                                    : loadingCourseCode === course.code
+                                      ? "Loading…"
+                                      : "Add"}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {courseSearch.trim().length >= 2 &&
+                      !isSearchingCourses &&
+                      courseResults.length === 0 &&
+                      !courseError && (
+                        <p className="text-text-muted text-xs">
+                          No matching courses found.
+                        </p>
+                      )}
+                  </div>
+                </details>
+                {courseError && (
+                  <p role="alert" className="text-error px-1 text-xs">
+                    {courseError}
+                  </p>
+                )}
 
                 {isRefreshingCourses && (
-                  <p role="status" className="text-text-muted text-xs">
+                  <p role="status" className="text-text-muted px-1 text-xs">
                     Loading course sections for the selected term…
                   </p>
                 )}
                 {selectedCourses.map((course) => (
-                  <article
+                  <details
                     key={course.code}
-                    className="border-border-panel bg-surface-1 rounded-lg border p-3"
+                    className="group border-border-panel bg-surface-1 rounded-lg border px-3"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <h2 className="truncate text-sm font-semibold">
-                          {course.code}: {course.title}
-                        </h2>
-                        {course.description && (
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0 truncate">
+                        {course.code}: {course.title}
+                      </span>
+                      <span className="text-text-muted shrink-0 text-xs font-normal">
+                        {course.components.reduce(
+                          (count, component) => count + component.sections.length,
+                          0,
+                        )}{" "}
+                        sections
+                        {course.tba_sections > 0 &&
+                          ` · ${course.tba_sections} unknown times`}
+                      </span>
+                      <DisclosureChevron />
+                    </summary>
+                    <div className="border-border-panel space-y-3 border-t pb-3 pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        {course.description ? (
                           <InfoTip
                             label={`Course description for ${course.code}`}
-                            align="right"
                           >
                             {course.description}
                           </InfoTip>
+                        ) : (
+                          <span />
                         )}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${course.code}`}
+                          onClick={() => removeCourse(course.code)}
+                          disabled={isRefreshingCourses}
+                          className="text-link hover:text-link-hover shrink-0 rounded px-1 py-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          Remove course
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${course.code}`}
-                        onClick={() => removeCourse(course.code)}
-                        disabled={isRefreshingCourses}
-                        className="text-link hover:text-link-hover shrink-0 rounded px-1 py-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                    <details className="group border-border-panel mt-2 border-t pt-2">
-                      <summary className="text-text-muted flex cursor-pointer list-none items-center justify-between gap-2 rounded text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-                        <span>
-                          {course.components.length > 0
-                            ? course.components
-                                .map(
-                                  (component) =>
-                                    `${component.sections.length} ${component.label.toLowerCase()}`,
-                                )
-                                .join(" · ")
-                            : "No section details"}
-                        </span>
-                        <span className="text-link shrink-0 group-open:hidden">
-                          View sections
-                        </span>
-                        <span className="text-link hidden shrink-0 group-open:inline">
-                          Hide sections
-                        </span>
-                      </summary>
-                      <div className="mt-2 space-y-2">
+                      <div className="space-y-2">
                         {course.components.map((component) => (
-                          <div key={component.key} className="text-xs">
-                            <p className="mb-1 font-semibold">
-                              {component.label}
-                            </p>
-                            <ul className="flex flex-wrap gap-1">
+                          <details
+                            key={component.key}
+                            className="group border-border-panel rounded border px-2"
+                          >
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 text-xs font-semibold [&::-webkit-details-marker]:hidden">
+                              <span>{component.label}</span>
+                              <span className="text-text-muted font-normal">
+                                {component.sections.length} sections
+                              </span>
+                              <DisclosureChevron />
+                            </summary>
+                            <ul className="border-border-panel flex flex-wrap gap-1 border-t py-2 text-xs">
                               {component.sections.map((section) => (
                                 <li
                                   key={section.code}
@@ -2082,30 +2174,30 @@ export default function Scheduler() {
                                 </li>
                               ))}
                             </ul>
-                          </div>
+                          </details>
                         ))}
                       </div>
-                    </details>
-                    {course.components.length === 0 && (
-                      <p className="text-warning-text mt-2 text-xs">
-                        No schedulable sections with known meeting information
-                        were found for this term.
-                      </p>
-                    )}
-                    {course.tba_sections > 0 && (
-                      <details className="text-warning-text mt-2 text-xs">
-                        <summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                          {course.tba_sections} section
-                          {course.tba_sections === 1 ? "" : "s"} have unknown
-                          meeting times
-                        </summary>
-                        <p className="mt-1">
-                          Sections without known meeting times are omitted from
-                          schedule generation.
+                      {course.components.length === 0 && (
+                        <p className="text-warning-text text-xs">
+                          No schedulable sections with known meeting information
+                          were found for this term.
                         </p>
-                      </details>
-                    )}
-                  </article>
+                      )}
+                      {course.tba_sections > 0 && (
+                        <details className="text-warning-text rounded border px-2 text-xs">
+                          <summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                            {course.tba_sections} section
+                            {course.tba_sections === 1 ? "" : "s"} have unknown
+                            meeting times
+                          </summary>
+                          <p className="pb-2 pt-1">
+                            Sections without known meeting times are omitted
+                            from schedule generation.
+                          </p>
+                        </details>
+                      )}
+                    </div>
+                  </details>
                 ))}
                 {selectedCourses.length === 0 && !courseError && (
                   <p className="text-text-muted text-xs">
@@ -2115,140 +2207,178 @@ export default function Scheduler() {
                 )}
               </div>
             ) : (
-              <>
-                <div className="mb-2 flex items-center gap-2">
-                  <label
-                    htmlFor="scheduler-data-file"
-                    className="text-sm font-semibold"
+              <details
+                open
+                className="group border-border-panel bg-surface-1 mb-5 rounded-lg border px-3"
+              >
+                <summary className="cursor-pointer list-none py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center justify-between gap-2">
+                    Manual course setup
+                    <DisclosureChevron />
+                  </span>
+                </summary>
+                <div className="border-border-panel space-y-3 border-t pb-3 pt-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <label
+                      htmlFor="scheduler-data-file"
+                      className="text-sm font-semibold"
+                    >
+                      Start from a sample
+                    </label>
+                    <InfoTip label="About sample schedules">
+                      Sample schedules demonstrate the manual format. You can
+                      edit the course and section choices below.
+                    </InfoTip>
+                  </div>
+                  <select
+                    id="scheduler-data-file"
+                    value={selectedFile}
+                    onChange={(event) =>
+                      chooseDataFile(event.currentTarget.value)
+                    }
+                    disabled={!options}
+                    className="bg-input-bg border-input-border text-text-body mb-4 w-full rounded-md border px-3 py-2"
                   >
-                    Start from a sample
-                  </label>
-                  <InfoTip label="About sample schedules">
-                    Sample schedules demonstrate the manual format. You can
-                    edit the course and section choices below.
-                  </InfoTip>
-                </div>
-                <select
-                  id="scheduler-data-file"
-                  value={selectedFile}
-                  onChange={(event) =>
-                    chooseDataFile(event.currentTarget.value)
-                  }
-                  disabled={!options}
-                  className="bg-input-bg border-input-border text-text-body mb-4 w-full rounded-md border px-3 py-2"
-                >
-                  {Object.keys(options?.data_files ?? {}).map((filename) => (
-                    <option key={filename} value={filename}>
-                      {filename}
-                    </option>
-                  ))}
-                </select>
+                    {Object.keys(options?.data_files ?? {}).map((filename) => (
+                      <option key={filename} value={filename}>
+                        {filename}
+                      </option>
+                    ))}
+                  </select>
 
-                <div className="mb-2 flex items-center gap-2">
-                  <label
-                    htmlFor="scheduler-course-data"
-                    className="text-sm font-semibold"
-                  >
-                    Course and section times
-                  </label>
-                  <InfoTip label="About manual schedule format">
-                    Enter a JSON object where each course maps to its
-                    available section times. Weekday letters are M, T, W, H,
-                    and F; times use 24-hour HHMM format. For example, MW0910
-                    represents Monday and Wednesday from 9 to 10 a.m.
-                  </InfoTip>
+                  <div className="mb-2 flex items-center gap-2">
+                    <label
+                      htmlFor="scheduler-course-data"
+                      className="text-sm font-semibold"
+                    >
+                      Course and section times
+                    </label>
+                    <InfoTip label="About manual schedule format">
+                      Enter a JSON object where each course maps to its
+                      available section times. Weekday letters are M, T, W, H,
+                      and F; times use 24-hour HHMM format. For example, MW0910
+                      represents Monday and Wednesday from 9 to 10 a.m.
+                    </InfoTip>
+                  </div>
+                  <textarea
+                    id="scheduler-course-data"
+                    value={queryText}
+                    onChange={(event) =>
+                      updateQueryText(event.currentTarget.value)
+                    }
+                    spellCheck={false}
+                    rows={10}
+                    placeholder={'{"CSC108H": ["M0910", "T1112"]}'}
+                    className="bg-input-bg border-input-border text-text-body focus:ring-input-focus-ring mb-5 w-full rounded-md border px-3 py-2 font-mono text-sm focus:ring-2 focus:outline-none"
+                  />
                 </div>
-                <textarea
-                  id="scheduler-course-data"
-                  value={queryText}
-                  onChange={(event) =>
-                    updateQueryText(event.currentTarget.value)
-                  }
-                  spellCheck={false}
-                  rows={10}
-                  placeholder={'{"CSC108H": ["M0910", "T1112"]}'}
-                  className="bg-input-bg border-input-border text-text-body focus:ring-input-focus-ring mb-5 w-full rounded-md border px-3 py-2 font-mono text-sm focus:ring-2 focus:outline-none"
-                />
-              </>
+              </details>
             )}
 
-            <fieldset className="border-border-panel mb-5 border-t pt-4">
-              <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                Show alternatives for
-                <InfoTip label="About schedule alternatives">
-                  Checked course sections can vary within each schedule
-                  option. Unchecked sections stay the same. Tutorial sections
-                  are selected by default.
-                </InfoTip>
-              </legend>
-              {courseKeys.length > 0 ? (
-                <div className="max-h-44 space-y-1 overflow-y-auto">
-                  {courseKeys.map((course) => (
-                    <label
-                      key={course}
-                      className="text-text-secondary flex items-center gap-2 py-1 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={groupableCourses.includes(course)}
-                        onChange={(event) => {
-                          const checked = event.currentTarget.checked;
-                          setResult(null);
-                          setFocusedSections({});
-                          setGroupableCourses((selected) =>
-                            checked
-                              ? [...selected, course]
-                              : selected.filter((item) => item !== course),
-                          );
-                        }}
-                      />
-                      {courseLabels[course] ?? course}
-                    </label>
-                  ))}
-                </div>
-              ) : (
+            <details className="group border-border-panel rounded-lg border px-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                <span>Show alternatives for</span>
+                <span className="text-text-muted text-xs font-normal">
+                  {groupableCourses.length} selected
+                </span>
+                <DisclosureChevron />
+              </summary>
+              <div className="border-border-panel space-y-2 border-t pb-3 pt-3">
                 <p className="text-text-muted text-xs">
-                  Enter course times to choose which sections to compare.
+                  Selected components can vary between schedules; others stay
+                  the same.
                 </p>
-              )}
-            </fieldset>
+                {courseKeys.length > 0 ? (
+                  <div className="max-h-44 space-y-1 overflow-y-auto">
+                    {courseKeys.map((course) => (
+                      <label
+                        key={course}
+                        className="text-text-secondary flex items-center gap-2 py-1 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={groupableCourses.includes(course)}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setResult(null);
+                            setFocusedSections({});
+                            setGroupableCourses((selected) =>
+                              checked
+                                ? [...selected, course]
+                                : selected.filter((item) => item !== course),
+                            );
+                          }}
+                        />
+                        {courseLabels[course] ?? course}
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-text-muted text-xs">
+                    Enter course times to choose which sections to compare.
+                  </p>
+                )}
+              </div>
+            </details>
 
             {options && (
-              <EffectEditor
-                title="Engine preferences"
-                description="These filters and rankings are used when you build schedules. Filters run during the search so rejected schedules do not use the result limit. Add several rules to combine preferences."
-                rules={engineEffects}
-                onChange={setEngineEffects}
-                catalog={options.effect_catalog}
-                availableSections={availableEffectSections}
-              />
+              <details className="group border-border-panel rounded-lg border px-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  <span>Engine preferences</span>
+                  <span className="text-text-muted text-xs font-normal">
+                    {engineEffects.length} rules
+                  </span>
+                  <DisclosureChevron />
+                </summary>
+                <div className="border-border-panel border-t">
+                  <EffectEditor
+                    compact
+                    title="Engine preferences"
+                    description="These filters and rankings apply when you build schedules. Engine filters reduce results during the search."
+                    rules={engineEffects}
+                    onChange={setEngineEffects}
+                    catalog={options.effect_catalog}
+                    availableSections={availableEffectSections}
+                  />
+                </div>
+              </details>
             )}
 
-            <div className="flex items-end justify-between gap-3">
-              <div className="text-text-muted text-sm">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="scheduler-result-limit">
+            <div className="space-y-3">
+              <details className="group border-border-panel rounded-lg border px-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  <span>Result limit</span>
+                  <span className="text-text-muted text-xs font-normal">
+                    {limit} options
+                  </span>
+                  <DisclosureChevron />
+                </summary>
+                <div className="border-border-panel flex items-center gap-2 border-t pb-3 pt-3">
+                  <label
+                    htmlFor="scheduler-result-limit"
+                    className="text-sm font-semibold"
+                  >
                     Maximum schedule options
                   </label>
                   <InfoTip label="About the schedule option limit">
                     This controls how many different schedule options are
                     shown. Searching for more options may take longer.
                   </InfoTip>
+                  <input
+                    id="scheduler-result-limit"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={limit}
+                    onChange={(event) => {
+                      setLimit(event.currentTarget.value);
+                      setResult(null);
+                      setFocusedSections({});
+                    }}
+                    className="bg-input-bg border-input-border text-text-body ml-auto w-24 rounded-md border px-3 py-2"
+                  />
                 </div>
-                <input
-                  id="scheduler-result-limit"
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={limit}
-                  onChange={(event) => {
-                    setLimit(event.currentTarget.value);
-                    setResult(null);
-                    setFocusedSections({});
-                  }}
-                  className="bg-input-bg border-input-border text-text-body mt-1 block w-28 rounded-md border px-3 py-2"
-                />
-              </div>
+              </details>
               <button
                 type="submit"
                 disabled={isBuildDisabled}
@@ -2275,36 +2405,49 @@ export default function Scheduler() {
             )}
             {result ? (
               <>
-                {options && (
-                  <div className="border-border-panel bg-panel-bg shadow-card mb-4 rounded-xl border p-4">
-                    <EffectEditor
-                      title="Live preferences"
-                      description="These rules update the schedules already returned by the engine. They do not send another request, and can only affect schedules included in the current results."
-                      rules={liveEffects}
-                      onChange={setLiveEffects}
-                      catalog={options.effect_catalog}
-                      availableSections={availableEffectSections}
-                    />
-                  </div>
-                )}
-                <p className="text-text-muted mb-4 text-sm">
-                  {visibleGroups.length > 0 &&
-                  result.count > visibleGroups.length ? (
-                    <>
-                      Showing {visibleGroups.length} of {result.count} schedule
-                      options
-                    </>
-                  ) : (
-                    <>
-                      {visibleGroups.length} schedule option
-                      {visibleGroups.length === 1 ? "" : "s"}
-                    </>
-                  )}{" "}
-                  across {visibleScheduleCount} returned timetable
-                  {visibleScheduleCount === 1 ? "" : "s"}.
-                  {liveEffects.length > 0 &&
-                    " Live preferences only affect schedules returned in this search."}
-                </p>
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <p className="text-text-muted text-sm">
+                    {visibleGroups.length > 0 &&
+                    result.count > visibleGroups.length ? (
+                      <>
+                        Showing {visibleGroups.length} of {result.count}{" "}
+                        schedule options
+                      </>
+                    ) : (
+                      <>
+                        {visibleGroups.length} schedule option
+                        {visibleGroups.length === 1 ? "" : "s"}
+                      </>
+                    )}{" "}
+                    across {visibleScheduleCount} returned timetable
+                    {visibleScheduleCount === 1 ? "" : "s"}.
+                  </p>
+                  {options && (
+                    <details className="group close-on-outclick relative shrink-0">
+                      <summary
+                        title="Filter and reorder the schedules already returned"
+                        className="border-border-panel bg-panel-bg text-text-secondary flex cursor-pointer list-none items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold shadow-sm hover:bg-surface-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+                      >
+                        Live preferences
+                        <span className="bg-surface-1 text-text-muted rounded-full px-2 py-0.5 text-xs">
+                          {liveEffects.length}
+                        </span>
+                        <DisclosureChevron />
+                      </summary>
+                      <div className="border-border-panel bg-panel-bg shadow-dropdown absolute right-0 z-40 mt-2 max-h-[75vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border p-4">
+                        <EffectEditor
+                          compact
+                          title="Live preferences"
+                          description="These rules filter and reorder the schedules already returned; changing them does not make another request."
+                          rules={liveEffects}
+                          onChange={setLiveEffects}
+                          catalog={options.effect_catalog}
+                          availableSections={availableEffectSections}
+                        />
+                      </div>
+                    </details>
+                  )}
+                </div>
                 {result.truncated && (
                   <p
                     role="alert"
