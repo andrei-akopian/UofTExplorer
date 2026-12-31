@@ -46,10 +46,37 @@ type EffectCatalog = {
   metrics: EffectMetric[];
   templates: EffectTemplate[];
 };
+const CUSTOM_EFFECT_TEMPLATES: EffectTemplate[] = [
+  {
+    id: "later_first_classes",
+    label: "Prefer later first classes",
+    description: "Rank schedules with a later average first class time first.",
+    rules: [{ action: "rank", metric: "first_class_hour", direction: "desc" }],
+  },
+  {
+    id: "earlier_last_classes",
+    label: "Prefer earlier finishes",
+    description: "Rank schedules with an earlier average last class end time first.",
+    rules: [{ action: "rank", metric: "last_class_hour", direction: "asc" }],
+  },
+  {
+    id: "less_time_between_classes",
+    label: "Prefer less time between classes",
+    description: "Rank schedules with fewer total free hours between classes first.",
+    rules: [{
+      action: "rank",
+      metric: "free_hours",
+      direction: "asc",
+      window_start: 9,
+      window_end: 22,
+    }],
+  },
+];
 type ScheduleResult = {
   index: number;
   assignment: { course: string; section: string }[];
   scores: (number | string | boolean)[];
+  filter_stats?: (number | string | boolean)[];
 };
 
 type SectionCells = Record<
@@ -70,6 +97,8 @@ type SolveResponse = {
   slot_minutes: number;
   groupable_courses: string[];
   ranking_rules: EffectRule[];
+  engine_filter_rules?: EffectRule[];
+  filter_rules?: EffectRule[];
   section_cells: SectionCells;
   groups: ScheduleGroup[];
 };
@@ -192,6 +221,28 @@ function keepValidSectionEffects(
   });
 }
 
+function describeFilterRule(
+  rule: EffectRule,
+  metric: EffectMetric | undefined,
+  courseLabels: Record<string, string>,
+): string {
+  if (rule.metric === "section_assignment") {
+    const course = courseLabels[rule.course ?? ""] ?? rule.course ?? "Course component";
+    const sections = (rule.sections ?? []).map((section) => section || "(no meeting)").join(", ");
+    return `${course} ${rule.operator === "not_in" ? "excludes" : "uses only"}: ${sections}`;
+  }
+  const operators: Record<string, string> = {
+    gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=", ne: "≠",
+  };
+  const qualifiers = [
+    rule.window_start !== undefined && rule.window_end !== undefined
+      ? `${rule.window_start}:00–${rule.window_end}:00`
+      : "",
+    rule.break_minutes !== undefined ? `${rule.break_minutes}-minute break` : "",
+  ].filter(Boolean);
+  return `${metric?.label ?? rule.metric} ${operators[rule.operator ?? "gte"] ?? "≥"} ${rule.value ?? 0}${qualifiers.length ? ` (${qualifiers.join("; ")})` : ""}`;
+}
+
 function EffectEditor({
   title,
   description,
@@ -210,11 +261,17 @@ function EffectEditor({
   compact?: boolean;
 }) {
   const idPrefix = title.toLowerCase().replace(/\s+/g, "-");
+  const templates = [
+    ...catalog.templates,
+    ...CUSTOM_EFFECT_TEMPLATES.filter(
+      (template) => !catalog.templates.some((item) => item.id === template.id),
+    ),
+  ];
   const metricFor = (rule: EffectRule) =>
     catalog.metrics.find((metric) => metric.id === rule.metric) ??
     catalog.metrics[0];
   const appendTemplate = (templateId: string) => {
-    const template = catalog.templates.find((item) => item.id === templateId);
+    const template = templates.find((item) => item.id === templateId);
     if (template) {
       onChange([...rules, ...template.rules].slice(0, 24));
     }
@@ -256,8 +313,8 @@ function EffectEditor({
         className="bg-input-bg border-input-border text-text-body mb-2 w-full rounded-md border px-2 py-1.5 text-xs"
       >
         <option value="">Add a preference template…</option>
-        {catalog.templates.map((template) => (
-          <option key={template.id} value={template.id}>
+        {templates.map((template) => (
+          <option key={template.id} value={template.id} title={template.description}>
             {template.label}
           </option>
         ))}
@@ -463,6 +520,9 @@ function EffectEditor({
                       {rule.operator === "not_in"
                         ? "Sections to exclude"
                         : "Keep sections"}
+                      <span className="mt-1 block text-[11px]">
+                        Hold Ctrl (Windows/Linux) or Command (Mac) to choose multiple sections.
+                      </span>
                       <select
                         multiple
                         size={Math.min(Math.max(sections.length, 2), 5)}
@@ -1007,6 +1067,7 @@ function VariantInspectionDialog({
   groupableCourses,
   focusedVariantIndex,
   rankingRules,
+  engineFilterRules,
   metrics,
   liveRanked,
   onFocusVariant,
@@ -1021,6 +1082,7 @@ function VariantInspectionDialog({
   groupableCourses: string[];
   focusedVariantIndex: number | null;
   rankingRules: EffectRule[];
+  engineFilterRules: EffectRule[];
   metrics: EffectMetric[];
   liveRanked: boolean;
   onFocusVariant: (variant: ScheduleResult) => void;
@@ -1102,6 +1164,20 @@ function VariantInspectionDialog({
             {liveRanked ? " Rows follow the current live ranking." : ""}
           </p>
         )}
+        <section className="border-border-panel mx-4 mt-3 rounded-lg border bg-panel-bg/95 p-3 text-xs">
+          <h3 className="font-semibold">Engine filters used to generate these schedules</h3>
+          {engineFilterRules.length > 0 ? (
+            <ul className="text-text-secondary mt-1 list-inside list-disc space-y-0.5">
+              {engineFilterRules.map((rule, index) => (
+                <li key={`${rule.metric}-${index}`}>
+                  {describeFilterRule(rule, metricById.get(rule.metric), courseLabels)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-text-muted mt-1">No engine filters were applied.</p>
+          )}
+        </section>
         <div className="overflow-auto p-4">
           <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
             <thead className="bg-surface-1">
@@ -1145,6 +1221,21 @@ function VariantInspectionDialog({
                         {rule.direction === "desc"
                           ? "Higher is better"
                           : "Lower is better"}
+                      </span>
+                    </th>
+                  );
+                })}
+                {engineFilterRules.map((rule, ruleIndex) => {
+                  const metric = metricById.get(rule.metric);
+                  return (
+                    <th
+                      key={`filter-${rule.metric}-${ruleIndex}`}
+                      title={metric?.description}
+                      className="border-border-panel sticky top-0 border-b px-3 py-2"
+                    >
+                      {metric?.label ?? rule.metric}
+                      <span className="text-text-muted mt-0.5 block text-[11px] font-normal">
+                        Filter value
                       </span>
                     </th>
                   );
@@ -1235,12 +1326,31 @@ function VariantInspectionDialog({
                           </td>
                         );
                       })}
+                      {engineFilterRules.map((rule, ruleIndex) => {
+                        const value = variant.filter_stats?.[ruleIndex];
+                        const formattedValue = value === undefined
+                          ? "—"
+                          : typeof value === "number"
+                            ? value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+                            : typeof value === "boolean"
+                              ? value ? "Pass" : "Fail"
+                              : value;
+                        return (
+                          <td
+                            key={`filter-${rule.metric}-${ruleIndex}`}
+                            className="border-border-panel border-b px-3 py-2 tabular-nums"
+                            title={`Backend-computed statistic; ${describeFilterRule(rule, metricById.get(rule.metric), courseLabels)}`}
+                          >
+                            {formattedValue}
+                          </td>
+                        );
+                      })}
                     </tr>
                     {previewExpanded && (
                       <tr>
                         <td
                           id={`schedule-preview-${groupIndex}-${variant.index}`}
-                          colSpan={3 + rankingRules.length}
+                          colSpan={3 + rankingRules.length + engineFilterRules.length}
                           className="border-border-panel bg-surface-1/50 border-b p-3"
                         >
                           <ScheduleVariantPreview
@@ -1676,6 +1786,7 @@ function ScheduleGroupCard({
   sectionCells,
   courseLabels,
   rankingRules,
+  engineFilterRules,
   effectMetrics,
   liveRanked,
   focusedSections,
@@ -1689,6 +1800,7 @@ function ScheduleGroupCard({
   sectionCells: SectionCells;
   courseLabels: Record<string, string>;
   rankingRules: EffectRule[];
+  engineFilterRules: EffectRule[];
   effectMetrics: EffectMetric[];
   liveRanked: boolean;
   focusedSections: FocusedSections;
@@ -2227,6 +2339,7 @@ function ScheduleGroupCard({
           groupableCourses={groupableCourses}
           focusedVariantIndex={focusedVariantIndex}
           rankingRules={rankingRules}
+          engineFilterRules={engineFilterRules}
           metrics={effectMetrics}
           liveRanked={liveRanked}
           onFocusVariant={focusVariant}
@@ -2769,7 +2882,13 @@ export default function Scheduler() {
       if (!response.ok) {
         throw new Error(await responseError(response));
       }
-      setResult((await response.json()) as SolveResponse);
+      const solved = (await response.json()) as SolveResponse;
+      setResult({
+        ...solved,
+        engine_filter_rules: solved.filter_rules ?? engineEffects.filter(
+          (rule) => rule.action === "filter",
+        ),
+      });
     } catch (solveError) {
       setError(
         solveError instanceof Error
@@ -3655,6 +3774,7 @@ export default function Scheduler() {
                       sectionCells={result.section_cells}
                       courseLabels={courseLabels}
                       rankingRules={result.ranking_rules}
+                      engineFilterRules={result.engine_filter_rules ?? []}
                       effectMetrics={options?.effect_catalog.metrics ?? []}
                       liveRanked={liveEffects.some(
                         (rule) => rule.action === "rank",

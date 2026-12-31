@@ -18,6 +18,7 @@ import requests
 
 from . import pp_template
 from .effects import (
+    effect_value_from_facts,
     effect_score_from_facts,
     filter_schedule,
     get_effect_catalog,
@@ -491,7 +492,12 @@ def _get_section_cells(
     return section_cells
 
 
-def _schedule_payload(schedule: Schedule, index: int, scores: list[Any]) -> dict:
+def _schedule_payload(
+    schedule: Schedule,
+    index: int,
+    scores: list[Any],
+    filter_stats: list[float | bool],
+) -> dict:
 
     return {
         "index": index,
@@ -500,6 +506,7 @@ def _schedule_payload(schedule: Schedule, index: int, scores: list[Any]) -> dict
             for course, section in schedule.assignment.items()
         ],
         "scores": scores,
+        "filter_stats": filter_stats,
     }
 
 
@@ -592,6 +599,14 @@ def solve_schedule(
             )
     results = sort_chain.evaluate()
 
+    filter_stats_by_schedule: dict[int, list[float | bool]] = {}
+    if engine_filters:
+        for schedule in schedules:
+            facts = ScheduleFacts.from_schedule(schedule)
+            filter_stats_by_schedule[id(schedule)] = [
+                effect_value_from_facts(facts, rule) for rule in engine_filters
+            ]
+
     grouped_results: dict[tuple[tuple[str, str], ...], list[tuple[Schedule, list]]] = {}
     for schedule, scores in results:
         stable_sections = tuple(
@@ -618,7 +633,12 @@ def solve_schedule(
                 "index": group_index,
                 "common_assignment": common_assignment,
                 "variants": [
-                    _schedule_payload(schedule, variant_index, scores)
+                    _schedule_payload(
+                        schedule,
+                        variant_index,
+                        scores,
+                        filter_stats_by_schedule.get(id(schedule), []),
+                    )
                     for variant_index, (schedule, scores) in enumerate(
                         variants, start=1
                     )
@@ -633,6 +653,7 @@ def solve_schedule(
         "slot_minutes": timeframe.SLOT_MINUTES,
         "groupable_courses": list(group_by),
         "ranking_rules": rank_rules,
+        "filter_rules": engine_filters,
         "section_cells": section_cells,
         "groups": groups,
     }

@@ -545,11 +545,18 @@ def validate_effect_rules(
 def effect_matches(
     facts: ScheduleFacts, rule: dict[str, Any]
 ) -> bool:
-    metric = EFFECT_METRICS[rule["metric"]]
-    value = metric.evaluator(facts, rule)
+    value = effect_value_from_facts(facts, rule)
     if rule["metric"] == "section_assignment":
         return value if rule["operator"] == "in" else not value
     return _compare(value, rule["operator"], rule["value"])
+
+
+def effect_value_from_facts(
+    facts: ScheduleFacts, rule: dict[str, Any]
+) -> EffectValue:
+    """Return the backend-computed metric value for one validated effect rule."""
+    metric = EFFECT_METRICS[rule["metric"]]
+    return metric.evaluator(facts, rule)
 
 
 def filter_schedule(
