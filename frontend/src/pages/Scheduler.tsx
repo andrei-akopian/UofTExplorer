@@ -3,6 +3,7 @@ import {
   useState,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
 } from "react";
 
 type SchedulerOptions = {
@@ -97,6 +98,45 @@ function getCourseStyle(
     "--scheduler-course-hue": `${courseHues[course] ?? 0}deg`,
   } as CSSProperties;
 }
+
+function InfoTip({
+  label,
+  children,
+  align = "left",
+}: {
+  label: string;
+  children: ReactNode;
+  align?: "left" | "right";
+}) {
+  return (
+    <details className="close-on-outclick relative inline-flex align-middle">
+      <summary
+        aria-label={label}
+        title={label}
+        className="border-input-border bg-panel-bg text-text-muted flex h-6 w-6 cursor-help list-none items-center justify-center rounded-full border text-xs font-semibold transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+      >
+        <span aria-hidden="true">?</span>
+      </summary>
+      <div
+        className={`border-border-panel bg-panel-bg text-text-secondary shadow-dropdown absolute top-full z-50 mt-2 max-h-64 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border p-3 text-left text-xs leading-relaxed ${
+          align === "right" ? "right-0" : "left-0"
+        }`}
+      >
+        {children}
+      </div>
+    </details>
+  );
+}
+
+const PREFERENCE_LABELS: Record<string, string> = {
+  filter_in_lunch_break: "Require a one-hour lunch break each weekday",
+  maximize_day_breaks_duration: "Prefer longer uninterrupted free time",
+  minimize_day_breaks_chunks: "Prefer fewer separate gaps between classes",
+  filter_out_evening_CSC236G: "Avoid evening CSC236 sections",
+  filter_in_asif_MAT237Y: "Limit MAT237 to selected lecture sections",
+  maximize_lunch_breaks_passing:
+    "Prefer schedules with lunch breaks on more weekdays",
+};
 
 type FocusedSections = Record<string, string>;
 type FocusChange = (
@@ -332,16 +372,11 @@ function ScheduleGroupCard({
     <article className="border-border-panel bg-panel-bg shadow-card mb-5 overflow-hidden rounded-xl border">
       <div className="border-border-panel flex flex-col gap-3 border-b p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Schedule group {group.index}</h2>
+          <h2 className="font-semibold">Schedule option {group.index}</h2>
           <span className="text-text-muted text-sm">
-            {matchingVariants.length} matching schedule
+            {matchingVariants.length} possible timetable
             {matchingVariants.length === 1 ? "" : "s"}
           </span>
-          {representative.scores.length > 0 && (
-            <p className="text-text-muted text-sm">
-              Best-ranked score: {representative.scores.join(" / ")}
-            </p>
-          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {fixedAssignments.map(({ course, section }) => {
@@ -351,14 +386,14 @@ function ScheduleGroupCard({
                 key={course}
                 style={getCourseStyle(course, courseHues)}
                 className={`scheduler-course-block border-input-border rounded-md border px-2 py-1 text-xs ${
-                  isFocused ? "border-primary ring-1 ring-primary" : ""
+                  isFocused ? "border-primary/40" : ""
                 }`}
               >
                 <strong>{courseLabels[course] ?? course}</strong>{" "}
                 {section || "(no meeting)"}
                 {isFocused && (
-                  <span className="text-primary ml-1 font-semibold">
-                    Focused
+                  <span className="text-text-muted ml-1 font-medium">
+                    Kept
                   </span>
                 )}
               </span>
@@ -366,7 +401,7 @@ function ScheduleGroupCard({
           })}
           {fixedAssignments.length === 0 && (
             <span className="text-text-muted text-xs">
-              No fixed course sections in this group
+              No sections are held constant for this option
             </span>
           )}
         </div>
@@ -384,9 +419,9 @@ function ScheduleGroupCard({
                   key={course}
                   className="text-text-muted flex items-center gap-2 text-xs"
                 >
-                  Focus {courseLabels[course] ?? course}
+                  Keep section for {courseLabels[course] ?? course}
                   <select
-                    aria-label={`Focus ${courseLabels[course] ?? course}`}
+                    aria-label={`Keep section for ${courseLabels[course] ?? course}`}
                     value={selectValue}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
@@ -423,15 +458,15 @@ function ScheduleGroupCard({
                 onClick={() => onFocusChange(group.index, "", null)}
                 className="text-link hover:text-link-hover text-xs underline"
               >
-                Clear focus
+                Clear kept sections
               </button>
             )}
           </div>
         )}
         {varyingCourses.length > 0 && (
           <p className="text-text-muted text-xs">
-            Faint blocks are alternatives. Click a block or choose among
-            overlapping sections to focus; other components remain open.
+            Faint blocks are other section choices. Choose one to keep it while
+            exploring other class sections.
           </p>
         )}
       </div>
@@ -496,20 +531,22 @@ function ScheduleGroupCard({
                             <button
                               key={course}
                               type="button"
-                              title={`${courseLabels[course] ?? course} is focused; click to unfocus`}
-                              aria-label={`Unfocus ${courseLabels[course] ?? course} section ${focusedSections[course] || "with no meeting"}`}
+                              title={`${courseLabels[course] ?? course} section is kept; click to allow any section`}
+                              aria-label={`Allow any section for ${courseLabels[course] ?? course}; current section ${focusedSections[course] || "has no meeting"}`}
                               onClick={() =>
                                 onFocusChange(group.index, course, null)
                               }
                               style={getCourseStyle(course, courseHues)}
-                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x-2 border-primary px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                              className={`scheduler-course-block flex min-h-0 flex-1 items-center justify-center border-x border-primary/40 px-1 py-0 text-center text-[0.55rem] leading-[0.55rem] font-semibold hover:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                                 isStart ? "rounded-t border-t-2" : ""
                               } ${isEnd ? "rounded-b border-b-2" : ""}`}
                             >
                               {isStart ? (
                                 <>
                                   {courseLabels[course] ?? course}
-                                  <span className="ml-1">Focused</span>
+                                  <span className="text-text-muted ml-1 font-normal">
+                                    Kept
+                                  </span>
                                 </>
                               ) : null}
                             </button>
@@ -589,7 +626,7 @@ function ScheduleGroupCard({
                                 className={groupClass}
                               >
                                 <option value={ANY_SECTION}>
-                                  {sections.length} section choices
+                                  Choose from {sections.length} sections
                                 </option>
                                 {sections.map((section) => (
                                   <option
@@ -608,8 +645,8 @@ function ScheduleGroupCard({
                             <button
                               key={course}
                               type="button"
-                              title={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
-                              aria-label={`Focus ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
+                              title={`Choose ${section || "no meeting"} for ${courseLabels[course] ?? course}`}
+                              aria-label={`Keep ${courseLabels[course] ?? course} on ${section || "no meeting"}`}
                               onClick={() =>
                                 onFocusChange(group.index, course, section)
                               }
@@ -768,7 +805,7 @@ export default function Scheduler() {
           setSessionError(
             loadError instanceof Error
               ? loadError.message
-              : "Could not load timetable sessions.",
+              : "Could not load available terms.",
           );
         }
       }
@@ -838,7 +875,7 @@ export default function Scheduler() {
       );
       if (offerings.components.length === 0) {
         throw new Error(
-          `${course.code} has no sections with schedulable meeting times in this session.`,
+          `${course.code} has no sections with schedulable meeting times in this term.`,
         );
       }
       setSelectedCourses((selected) => [...selected, offerings]);
@@ -886,8 +923,8 @@ export default function Scheduler() {
       setGroupableCourses([]);
       setCourseError(
         refreshError instanceof Error
-          ? `${refreshError.message} Re-add courses for the selected session.`
-          : "Could not refresh course sections for the selected session.",
+          ? `${refreshError.message} Re-add courses for the selected term.`
+          : "Could not refresh course sections for the selected term.",
       );
     } finally {
       setIsRefreshingCourses(false);
@@ -920,12 +957,12 @@ export default function Scheduler() {
     let query: unknown;
     if (inputMode === "courses") {
       if (!selectedSession || selectedCourses.length === 0) {
-        setError("Choose a timetable session and add at least one course.");
+        setError("Choose a term and add at least one course.");
         return;
       }
       const courseQuery = createCourseQuery(selectedCourses);
       if (Object.keys(courseQuery).length === 0) {
-        setError("The selected courses have no schedulable section groups.");
+        setError("The selected courses have no schedulable section types.");
         return;
       }
       query = courseQuery;
@@ -1121,17 +1158,25 @@ export default function Scheduler() {
                     : "text-text-muted hover:bg-surface-1"
                 }`}
               >
-                Sample / JSON
+                Manual setup
               </button>
             </div>
 
             {inputMode === "courses" ? (
               <div className="mb-5 space-y-4">
-                <label
-                  htmlFor="scheduler-session"
-                  className="block text-sm font-semibold"
-                >
-                  Timetable session
+                <div>
+                  <div className="mb-1 flex items-center gap-2">
+                    <label
+                      htmlFor="scheduler-session"
+                      className="text-sm font-semibold"
+                    >
+                      Term
+                    </label>
+                    <InfoTip label="About choosing a term">
+                      Schedules cover one term at a time. Full-year planning
+                      is not available yet.
+                    </InfoTip>
+                  </div>
                   <select
                     id="scheduler-session"
                     value={selectedSession}
@@ -1151,11 +1196,7 @@ export default function Scheduler() {
                       </option>
                     ))}
                   </select>
-                  <span className="text-text-muted mt-1 block text-xs font-normal">
-                    Schedules one session at a time; full-year planning is not
-                    enabled yet.
-                  </span>
-                </label>
+                </div>
                 {sessionError && (
                   <p role="alert" className="text-error text-xs">
                     {sessionError}
@@ -1163,16 +1204,19 @@ export default function Scheduler() {
                 )}
 
                 <div>
-                  <label
-                    htmlFor="scheduler-course-search"
-                    className="mb-2 block text-sm font-semibold"
-                  >
-                    Add a course
-                  </label>
-                  <p className="text-text-muted mb-2 text-xs">
-                    Section data is saved by the backend and reused for seven
-                    days after its first lookup.
-                  </p>
+                  <div className="mb-2 flex items-center gap-2">
+                    <label
+                      htmlFor="scheduler-course-search"
+                      className="text-sm font-semibold"
+                    >
+                      Add a course
+                    </label>
+                    <InfoTip label="About saved course information">
+                      Course sections are saved and reused for seven days
+                      after their first lookup to avoid repeated requests to
+                      the timetable service.
+                    </InfoTip>
+                  </div>
                   <input
                     id="scheduler-course-search"
                     type="search"
@@ -1247,7 +1291,7 @@ export default function Scheduler() {
 
                 {isRefreshingCourses && (
                   <p role="status" className="text-text-muted text-xs">
-                    Loading course sections for the selected session…
+                    Loading course sections for the selected term…
                   </p>
                 )}
                 {selectedCourses.map((course) => (
@@ -1255,64 +1299,92 @@ export default function Scheduler() {
                     key={course.code}
                     className="border-border-panel bg-surface-1 rounded-lg border p-3"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-sm font-semibold">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <h2 className="truncate text-sm font-semibold">
                           {course.code}: {course.title}
                         </h2>
-                        <p className="text-text-muted mt-1 max-h-20 overflow-y-auto text-xs leading-relaxed">
-                          {course.description}
-                        </p>
+                        {course.description && (
+                          <InfoTip
+                            label={`Course description for ${course.code}`}
+                            align="right"
+                          >
+                            {course.description}
+                          </InfoTip>
+                        )}
                       </div>
                       <button
                         type="button"
                         aria-label={`Remove ${course.code}`}
                         onClick={() => removeCourse(course.code)}
                         disabled={isRefreshingCourses}
-                        className="text-link hover:text-link-hover shrink-0 text-xs underline"
+                        className="text-link hover:text-link-hover shrink-0 rounded px-1 py-1 text-xs underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         Remove
                       </button>
                     </div>
-                    <div className="mt-3 space-y-2">
-                      {course.components.map((component) => (
-                        <div key={component.key} className="text-xs">
-                          <span className="font-semibold">
-                            {component.label}
-                          </span>
-                          <span className="text-text-muted ml-2">
-                            {component.sections.length} sections:
-                          </span>
-                          <span className="ml-1 inline-flex flex-wrap gap-1">
-                            {component.sections.map((section) => (
-                              <code
-                                key={section.code}
-                                className="bg-panel-bg rounded px-1 py-0.5"
-                                title={
-                                  section.instructors.length > 0
-                                    ? `Instructor: ${section.instructors.join(", ")}`
-                                    : undefined
-                                }
-                              >
-                                {section.code}
-                              </code>
-                            ))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <details className="group border-border-panel mt-2 border-t pt-2">
+                      <summary className="text-text-muted flex cursor-pointer list-none items-center justify-between gap-2 rounded text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+                        <span>
+                          {course.components.length > 0
+                            ? course.components
+                                .map(
+                                  (component) =>
+                                    `${component.sections.length} ${component.label.toLowerCase()}`,
+                                )
+                                .join(" · ")
+                            : "No section details"}
+                        </span>
+                        <span className="text-link shrink-0 group-open:hidden">
+                          View sections
+                        </span>
+                        <span className="text-link hidden shrink-0 group-open:inline">
+                          Hide sections
+                        </span>
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        {course.components.map((component) => (
+                          <div key={component.key} className="text-xs">
+                            <p className="mb-1 font-semibold">
+                              {component.label}
+                            </p>
+                            <ul className="flex flex-wrap gap-1">
+                              {component.sections.map((section) => (
+                                <li
+                                  key={section.code}
+                                  className="bg-panel-bg rounded px-1.5 py-1"
+                                >
+                                  <code>{section.code}</code>
+                                  {section.instructors.length > 0 && (
+                                    <span className="text-text-muted ml-1">
+                                      · {section.instructors.join(", ")}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                     {course.components.length === 0 && (
                       <p className="text-warning-text mt-2 text-xs">
                         No schedulable sections with known meeting information
-                        were found for this session.
+                        were found for this term.
                       </p>
                     )}
                     {course.tba_sections > 0 && (
-                      <p className="text-warning-text mt-2 text-xs">
-                        {course.tba_sections} TBA section
-                        {course.tba_sections === 1 ? "" : "s"} omitted because
-                        their meeting times are unknown.
-                      </p>
+                      <details className="text-warning-text mt-2 text-xs">
+                        <summary className="cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                          {course.tba_sections} section
+                          {course.tba_sections === 1 ? "" : "s"} have unknown
+                          meeting times
+                        </summary>
+                        <p className="mt-1">
+                          Sections without known meeting times are omitted from
+                          schedule generation.
+                        </p>
+                      </details>
                     )}
                   </article>
                 ))}
@@ -1325,12 +1397,18 @@ export default function Scheduler() {
               </div>
             ) : (
               <>
-                <label
-                  htmlFor="scheduler-data-file"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Sample course data
-                </label>
+                <div className="mb-2 flex items-center gap-2">
+                  <label
+                    htmlFor="scheduler-data-file"
+                    className="text-sm font-semibold"
+                  >
+                    Start from a sample
+                  </label>
+                  <InfoTip label="About sample schedules">
+                    Sample schedules demonstrate the manual format. You can
+                    edit the course and section choices below.
+                  </InfoTip>
+                </div>
                 <select
                   id="scheduler-data-file"
                   value={selectedFile}
@@ -1347,12 +1425,20 @@ export default function Scheduler() {
                   ))}
                 </select>
 
-                <label
-                  htmlFor="scheduler-course-data"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Course section times (JSON)
-                </label>
+                <div className="mb-2 flex items-center gap-2">
+                  <label
+                    htmlFor="scheduler-course-data"
+                    className="text-sm font-semibold"
+                  >
+                    Course and section times
+                  </label>
+                  <InfoTip label="About manual schedule format">
+                    Enter a JSON object where each course maps to its
+                    available section times. Weekday letters are M, T, W, H,
+                    and F; times use 24-hour HHMM format. For example, MW0910
+                    represents Monday and Wednesday from 9 to 10 a.m.
+                  </InfoTip>
+                </div>
                 <textarea
                   id="scheduler-course-data"
                   value={queryText}
@@ -1360,27 +1446,22 @@ export default function Scheduler() {
                     updateQueryText(event.currentTarget.value)
                   }
                   spellCheck={false}
-                  rows={18}
+                  rows={10}
                   placeholder={'{"CSC108H": ["M0910", "T1112"]}'}
                   className="bg-input-bg border-input-border text-text-body focus:ring-input-focus-ring mb-5 w-full rounded-md border px-3 py-2 font-mono text-sm focus:ring-2 focus:outline-none"
                 />
-                <p className="text-text-muted mb-5 text-xs leading-relaxed">
-                  Use weekday letters M, T, W, H, F followed by 24-hour
-                  start/end times. For example, <code>MW0910</code> means
-                  9–10 AM on Monday and Wednesday.
-                </p>
               </>
             )}
 
             <fieldset className="border-border-panel mb-5 border-t pt-4">
-              <legend className="mb-2 text-sm font-semibold">
-                Group variations for
+              <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                Show alternatives for
+                <InfoTip label="About schedule alternatives">
+                  Checked course sections can vary within each schedule
+                  option. Unchecked sections stay the same. Tutorial sections
+                  are selected by default.
+                </InfoTip>
               </legend>
-              <p className="text-text-muted mb-2 text-xs leading-relaxed">
-                Selected components may use different sections within one
-                group. All other course sections stay the same. Tutorial-like
-                keys are preselected; adjust these choices as needed.
-              </p>
               {courseKeys.length > 0 ? (
                 <div className="max-h-44 space-y-1 overflow-y-auto">
                   {courseKeys.map((course) => (
@@ -1408,14 +1489,18 @@ export default function Scheduler() {
                 </div>
               ) : (
                 <p className="text-text-muted text-xs">
-                  Enter valid course JSON to choose groupable components.
+                  Enter course times to choose which sections to compare.
                 </p>
               )}
             </fieldset>
 
             <fieldset className="border-border-panel mb-5 border-t pt-4">
-              <legend className="mb-2 text-sm font-semibold">
-                Schedule preferences
+              <legend className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                What matters to you?
+                <InfoTip label="About schedule preferences">
+                  These preferences remove or prioritize possible timetables.
+                  Some preferences are available only for manual schedules.
+                </InfoTip>
               </legend>
               {postprocessOptions.map(({ name, label }) => (
                 <label
@@ -1436,17 +1521,22 @@ export default function Scheduler() {
                       );
                     }}
                   />
-                  {label}
+                  {PREFERENCE_LABELS[name] ?? label}
                 </label>
               ))}
             </fieldset>
 
             <div className="flex items-end justify-between gap-3">
-              <label
-                htmlFor="scheduler-result-limit"
-                className="text-text-muted text-sm"
-              >
-                Maximum groups
+              <div className="text-text-muted text-sm">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="scheduler-result-limit">
+                    Maximum schedule options
+                  </label>
+                  <InfoTip label="About the schedule option limit">
+                    This controls how many different schedule options are
+                    shown. Searching for more options may take longer.
+                  </InfoTip>
+                </div>
                 <input
                   id="scheduler-result-limit"
                   type="number"
@@ -1460,13 +1550,13 @@ export default function Scheduler() {
                   }}
                   className="bg-input-bg border-input-border text-text-body mt-1 block w-28 rounded-md border px-3 py-2"
                 />
-              </label>
+              </div>
               <button
                 type="submit"
                 disabled={isBuildDisabled}
                 className="from-btn-gradient-from to-btn-gradient-to rounded-lg bg-linear-to-br px-4 py-2.5 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
               >
-                {isBuilding ? "Building…" : "Build schedules"}
+                {isBuilding ? "Finding schedules…" : "Find schedules"}
               </button>
             </div>
           </form>
@@ -1482,28 +1572,34 @@ export default function Scheduler() {
             )}
             {isBuilding && (
               <p role="status" className="text-text-muted mb-4 text-sm">
-                Finding and ranking schedules…
+                Finding matching timetables…
               </p>
             )}
             {result ? (
               <>
                 <p className="text-text-muted mb-4 text-sm">
-                  {result.count} schedule group
-                  {result.count === 1 ? "" : "s"} from {result.schedule_count}{" "}
-                  schedule{result.schedule_count === 1 ? "" : "s"}
-                  {result.count > result.groups.length
-                    ? `; showing ${result.groups.length} groups`
-                    : ""}
-                  .
+                  {result.count > result.groups.length ? (
+                    <>
+                      Showing {result.groups.length} of {result.count} schedule
+                      options
+                    </>
+                  ) : (
+                    <>
+                      {result.count} schedule option
+                      {result.count === 1 ? "" : "s"}
+                    </>
+                  )}{" "}
+                  across {result.schedule_count} possible timetable
+                  {result.schedule_count === 1 ? "" : "s"}.
                 </p>
                 {result.truncated && (
                   <p
                     role="alert"
                     className="border-warning-border bg-warning-bg text-warning-text mb-4 rounded-lg border p-3 text-sm"
                   >
-                    Search reached the 10,000-schedule safety limit. These
-                    groups may be incomplete; remove courses or narrow the
-                    section choices for complete results.
+                    Search reached the 10,000-timetable safety limit. These
+                    results may be incomplete; remove courses or narrow the
+                    section choices for a more complete search.
                   </p>
                 )}
                 {result.groups.length === 0 ? (
