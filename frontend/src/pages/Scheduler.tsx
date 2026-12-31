@@ -109,6 +109,7 @@ type PersistedSchedulerState = {
   limit: string;
   result: SolveResponse | null;
 };
+type SchedulerSaveSlot = { id: string; name: string; state: PersistedSchedulerState };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -2214,6 +2215,9 @@ export default function Scheduler() {
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState("");
   const [persistenceReady, setPersistenceReady] = useState(false);
+  const [saveSlots, setSaveSlots] = useState<SchedulerSaveSlot[]>([]);
+  const [activeSlotId, setActiveSlotId] = useState("");
+  const [newSlotName, setNewSlotName] = useState("");
   const didRestore = useRef(false);
   const persistedState = useMemo<PersistedSchedulerState>(() => ({
     inputMode, selectedFile, queryText, selectedSession, selectedCourses,
@@ -2260,8 +2264,19 @@ export default function Scheduler() {
           const saved = localStorage.getItem(SCHEDULER_STORAGE_KEY);
           if (saved) {
             const parsed: unknown = JSON.parse(saved);
-            if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.state)) {
+            if (isRecord(parsed) && parsed.version === 2 && Array.isArray(parsed.slots)) {
+              const slots = parsed.slots.filter((slot): slot is SchedulerSaveSlot =>
+                isRecord(slot) && typeof slot.id === "string" && typeof slot.name === "string" && isRecord(slot.state),
+              );
+              setSaveSlots(slots);
+              if (typeof parsed.activeSlotId === "string") setActiveSlotId(parsed.activeSlotId);
+              const active = slots.find((slot) => slot.id === parsed.activeSlotId);
+              if (active) restored = active.state;
+            } else if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.state)) {
               restored = parsed.state as unknown as PersistedSchedulerState;
+              const migrated = { id: crypto.randomUUID(), name: "My schedule", state: restored };
+              setSaveSlots([migrated]);
+              setActiveSlotId(migrated.id);
             }
           }
         } catch {
@@ -2360,16 +2375,67 @@ export default function Scheduler() {
     };
   }, [isUnsaved]);
 
-  const saveSchedulerState = () => {
+  const writeSaveSlots = (slots: SchedulerSaveSlot[], activeId: string) => {
     try {
-      const snapshot = JSON.stringify(persistedState);
-      localStorage.setItem(SCHEDULER_STORAGE_KEY, JSON.stringify({ version: 1, state: persistedState }));
-      setSavedSnapshot(snapshot);
+      localStorage.setItem(SCHEDULER_STORAGE_KEY, JSON.stringify({ version: 2, slots, activeSlotId: activeId }));
+      setSaveSlots(slots);
+      setActiveSlotId(activeId);
       setPersistenceReady(true);
       setSaveMessage("Saved in this browser.");
+      return true;
     } catch {
       setSaveMessage("Could not save. Browser storage may be full or unavailable.");
+      return false;
     }
+  };
+
+  const saveAsNewSlot = () => {
+    const name = newSlotName.trim();
+    if (!name) { setSaveMessage("Enter a name for this save."); return; }
+    const slot = { id: crypto.randomUUID(), name, state: persistedState };
+    if (writeSaveSlots([...saveSlots, slot], slot.id)) {
+      setSavedSnapshot(currentSnapshot);
+      setNewSlotName("");
+    }
+  };
+
+  const overwriteActiveSlot = () => {
+    const active = saveSlots.find((slot) => slot.id === activeSlotId);
+    if (!active) { setSaveMessage("Choose a save slot to overwrite."); return; }
+    if (!window.confirm(`Overwrite “${active.name}” with the current scheduler settings and results?`)) return;
+    const updated = saveSlots.map((slot) => slot.id === activeSlotId ? { ...slot, state: persistedState } : slot);
+    if (writeSaveSlots(updated, activeSlotId)) setSavedSnapshot(currentSnapshot);
+  };
+
+  const loadSaveSlot = (id: string) => {
+    const slot = saveSlots.find((item) => item.id === id);
+    if (!slot) return;
+    if (isUnsaved && !window.confirm("You have unsaved changes. Load this save and discard them?")) return;
+    const state = slot.state;
+    setInputMode(state.inputMode);
+    setSelectedFile(state.selectedFile);
+    setQueryText(state.queryText);
+    setSelectedSession(state.selectedSession);
+    setSelectedCourses(state.selectedCourses);
+    setGroupableCourses(state.groupableCourses);
+    setEngineEffects(state.engineEffects);
+    setLiveEffects(state.liveEffects);
+    setLimit(state.limit);
+    setResult(state.result);
+    setFocusedSections({});
+    writeSaveSlots(saveSlots, id);
+    setSavedSnapshot(JSON.stringify(state));
+    setSaveMessage(`Loaded “${slot.name}”.`);
+  };
+
+  const deleteActiveSlot = () => {
+    const deleted = saveSlots.find((slot) => slot.id === activeSlotId);
+    if (!deleted) return;
+    if (!window.confirm(`Delete the saved slot “${deleted.name}”?`)) return;
+    const remaining = saveSlots.filter((slot) => slot.id !== activeSlotId);
+    if (!writeSaveSlots(remaining, "")) return;
+    setSavedSnapshot(null);
+    setSaveMessage(`Deleted “${deleted.name}”. Current settings are unsaved.`);
   };
 
   useEffect(() => {
@@ -2753,13 +2819,37 @@ export default function Scheduler() {
             Find conflict-free weekly schedules from course meeting times.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={saveSchedulerState}
-              disabled={!persistenceReady}
-              className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
-            >
-              Save settings and results
+            <label className="text-text-muted text-xs">
+              Saved slots
+              <select
+                value={activeSlotId}
+                onChange={(event) => loadSaveSlot(event.currentTarget.value)}
+                disabled={!persistenceReady || saveSlots.length === 0}
+                className="bg-input-bg border-input-border text-text-body ml-2 rounded-md border px-2 py-1.5 text-sm"
+              >
+                <option value="" disabled hidden />
+                {saveSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.name}</option>)}
+              </select>
+            </label>
+            <label className="text-text-muted flex items-center gap-2 text-xs">
+              New save name (required)
+              <input
+                aria-label="New save name (required)"
+                value={newSlotName}
+                onChange={(event) => setNewSlotName(event.currentTarget.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveAsNewSlot(); } }}
+                placeholder="e.g. Fall plan"
+                className="bg-input-bg border-input-border text-text-body w-36 rounded-md border px-2 py-1.5 text-sm"
+              />
+            </label>
+            <button type="button" onClick={saveAsNewSlot} disabled={!persistenceReady || !newSlotName.trim()} title={newSlotName.trim() ? "Save the current settings and results as a new slot" : "Enter a name before saving a new slot"} className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+              Save as new
+            </button>
+            <button type="button" onClick={overwriteActiveSlot} disabled={!activeSlotId} className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+              Overwrite
+            </button>
+            <button type="button" onClick={deleteActiveSlot} disabled={!activeSlotId} className="text-error rounded-md px-2 py-1.5 text-sm font-semibold disabled:opacity-50">
+              Delete
             </button>
             <span className="text-text-muted text-xs" aria-live="polite">
               {isUnsaved ? "Unsaved changes" : saveMessage || "Saved state is up to date"}
