@@ -1321,7 +1321,7 @@ function createScheduleSvg(
   const dayColumnWidth =
     (width - timeColumnWidth - rightPadding) / DAYS.length;
   const headerHeight = 104;
-  const rowHeight = slotMinutes === 60 ? 30 : 8;
+  const rowHeight = slotMinutes === 60 ? 30 : 12;
   const height = headerHeight + rows.length * rowHeight + 20;
   const rowIndexBySlot = new Map(
     rows.map((row, index) => [row.slot, index]),
@@ -1396,21 +1396,14 @@ function createScheduleSvg(
         const y = headerHeight + firstRow * rowHeight + 1;
         const blockHeight = (lastSlot - firstSlot + 1) * rowHeight - 2;
         const hue = courseHues[course] ?? 0;
-        const title = `${courseLabels[course] ?? course} - ${section || "(no meeting)"}`;
-        const label = courseLabels[course] ?? course;
+        const courseCode = course.split(":")[0];
+        const title = `${courseCode} · ${section || "(no meeting)"}`;
         lines.push(
           `<g><title>${escapeXml(title)}</title><rect x="${x}" y="${y}" width="${dayColumnWidth - 8}" height="${blockHeight}" rx="5" fill="hsl(${hue}, 78%, 91%)" stroke="hsl(${hue}, 58%, 58%)"/>`,
         );
-        if (blockHeight >= 18) {
-          lines.push(
-            `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + 15}" text-anchor="middle" textLength="${dayColumnWidth - 20}" lengthAdjust="spacingAndGlyphs" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="12" font-weight="700">${escapeXml(label)}</text>`,
-          );
-        }
-        if (blockHeight >= 32) {
-          lines.push(
-            `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + blockHeight - 5}" text-anchor="middle" textLength="${dayColumnWidth - 20}" lengthAdjust="spacingAndGlyphs" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="10">${escapeXml(section || "(no meeting)")}</text>`,
-          );
-        }
+        lines.push(
+          `<text x="${x + (dayColumnWidth - 8) / 2}" y="${y + blockHeight / 2 + 3}" text-anchor="middle" fill="hsl(${hue}, 58%, 27%)" font-family="Arial, sans-serif" font-size="9" font-weight="700">${escapeXml(title)}</text>`,
+        );
         lines.push("</g>");
       };
 
@@ -1498,7 +1491,7 @@ function printSchedulePdf(markup: string) {
         <style>
           @page { size: landscape; margin: 12mm; }
           body { margin: 0; font-family: Arial, sans-serif; }
-          svg { display: block; width: 100%; height: auto; }
+          svg { display: block; width: auto; max-width: 100%; max-height: calc(100vh - 24mm); height: auto; margin: 0 auto; object-fit: contain; }
         </style>
       </head>
       <body>${markup}</body>
@@ -1701,6 +1694,8 @@ function ScheduleGroupCard({
   slotMinutes: number;
 }) {
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [isGridExporting, setIsGridExporting] = useState(false);
+  const [gridExportError, setGridExportError] = useState("");
   const matchingVariants = group.variants.filter((variant) =>
     Object.entries(focusedSections).every(([course, section]) =>
       variant.assignment.some(
@@ -1802,6 +1797,34 @@ function ScheduleGroupCard({
         .map(({ course, section }) => [course, section]),
     );
     onFocusVariant(group.index, sections);
+  };
+  const createGridExport = () => createScheduleSvg(
+    representative,
+    group.index,
+    courseHues,
+    courseLabels,
+    sectionCells,
+    slotMinutes,
+  );
+  const exportGridPng = async () => {
+    setIsGridExporting(true);
+    setGridExportError("");
+    try {
+      const { markup, width, height } = createGridExport();
+      await downloadSchedulePng(markup, width, height, `scheduler-option-${group.index}-grid.png`);
+    } catch (failure) {
+      setGridExportError(failure instanceof Error ? failure.message : "Could not export this schedule grid.");
+    } finally {
+      setIsGridExporting(false);
+    }
+  };
+  const printGridPdf = () => {
+    setGridExportError("");
+    try {
+      printSchedulePdf(createGridExport().markup);
+    } catch (failure) {
+      setGridExportError(failure instanceof Error ? failure.message : "Could not open the print view.");
+    }
   };
 
   return (
@@ -1923,6 +1946,16 @@ function ScheduleGroupCard({
           </div>
         )}
       </div>
+      <div className="border-border-panel flex flex-wrap items-center gap-2 border-t px-3 py-2">
+        <span className="text-text-muted mr-auto text-xs">Export this grid</span>
+        <button type="button" disabled={isGridExporting} onClick={exportGridPng} className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1 disabled:opacity-50">
+          {isGridExporting ? "Creating image…" : "Download PNG"}
+        </button>
+        <button type="button" onClick={printGridPdf} className="border-input-border rounded border px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-1">
+          Print / Save PDF
+        </button>
+      </div>
+      {gridExportError && <p role="alert" className="text-error px-3 pb-2 text-xs">{gridExportError}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[44rem] table-fixed border-collapse text-center text-xs">
           <thead className="bg-surface-1 text-text-secondary">
