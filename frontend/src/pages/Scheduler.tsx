@@ -96,6 +96,20 @@ type SelectedCourse = {
   tba_sections: number;
 };
 
+const SCHEDULER_STORAGE_KEY = "uoft-scheduler-state-v1";
+type PersistedSchedulerState = {
+  inputMode: "courses" | "json";
+  selectedFile: string;
+  queryText: string;
+  selectedSession: string;
+  selectedCourses: SelectedCourse[];
+  groupableCourses: string[];
+  engineEffects: EffectRule[];
+  liveEffects: EffectRule[];
+  limit: string;
+  result: SolveResponse | null;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2197,6 +2211,17 @@ export default function Scheduler() {
   >({});
   const [error, setError] = useState("");
   const [isBuilding, setIsBuilding] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [persistenceReady, setPersistenceReady] = useState(false);
+  const didRestore = useRef(false);
+  const persistedState = useMemo<PersistedSchedulerState>(() => ({
+    inputMode, selectedFile, queryText, selectedSession, selectedCourses,
+    groupableCourses, engineEffects, liveEffects, limit, result,
+  }), [inputMode, selectedFile, queryText, selectedSession, selectedCourses,
+    groupableCourses, engineEffects, liveEffects, limit, result]);
+  const currentSnapshot = JSON.stringify(persistedState);
+  const isUnsaved = persistenceReady && currentSnapshot !== savedSnapshot;
   const courseComponents = selectedCourses.flatMap(
     (course) => course.components,
   );
@@ -2230,7 +2255,34 @@ export default function Scheduler() {
         const data = (await response.json()) as SchedulerOptions;
         const firstFile = Object.keys(data.data_files)[0];
         setOptions(data);
-        if (firstFile) {
+        let restored: PersistedSchedulerState | null = null;
+        try {
+          const saved = localStorage.getItem(SCHEDULER_STORAGE_KEY);
+          if (saved) {
+            const parsed: unknown = JSON.parse(saved);
+            if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.state)) {
+              restored = parsed.state as unknown as PersistedSchedulerState;
+            }
+          }
+        } catch {
+          // Fall back to the built-in sample when storage is unavailable.
+        }
+        if (restored) {
+          setInputMode(restored.inputMode === "json" ? "json" : "courses");
+          setSelectedFile(typeof restored.selectedFile === "string" ? restored.selectedFile : firstFile ?? "");
+          setQueryText(typeof restored.queryText === "string" ? restored.queryText : "");
+          setSelectedSession(typeof restored.selectedSession === "string" ? restored.selectedSession : "");
+          setSelectedCourses(Array.isArray(restored.selectedCourses) ? restored.selectedCourses : []);
+          setGroupableCourses(Array.isArray(restored.groupableCourses) ? restored.groupableCourses : []);
+          setEngineEffects(Array.isArray(restored.engineEffects) ? restored.engineEffects : []);
+          setLiveEffects(Array.isArray(restored.liveEffects) ? restored.liveEffects : []);
+          setLimit(typeof restored.limit === "string" ? restored.limit : "24");
+          setResult(isRecord(restored.result) ? restored.result as unknown as SolveResponse : null);
+          didRestore.current = true;
+          setSavedSnapshot(JSON.stringify(restored));
+          setPersistenceReady(true);
+          setSaveMessage("Saved work restored from this browser.");
+        } else if (firstFile) {
           const firstQuery = data.data_files[firstFile];
           setSelectedFile(firstFile);
           setQueryText(JSON.stringify(firstQuery, null, 2));
@@ -2238,6 +2290,7 @@ export default function Scheduler() {
             getDefaultGroupableCourses(Object.keys(firstQuery)),
           );
         }
+        if (!restored) setPersistenceReady(true);
       } catch (loadError) {
         if (!controller.signal.aborted) {
           setError(
@@ -2267,7 +2320,7 @@ export default function Scheduler() {
           sessions: TimetableSession[];
         };
         setSessions(data.sessions);
-        setSelectedSession(data.sessions[0]?.value ?? "");
+        if (!didRestore.current) setSelectedSession(data.sessions[0]?.value ?? "");
       } catch (loadError) {
         if (!controller.signal.aborted) {
           setSessionError(
@@ -2281,6 +2334,43 @@ export default function Scheduler() {
     void loadSessions();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!isUnsaved) return;
+    const warnBeforeLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeave);
+    const confirmInternalNavigation = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(target instanceof HTMLAnchorElement) || target.target || target.hasAttribute("download")) return;
+      const destination = new URL(target.href, window.location.href);
+      if (destination.origin !== window.location.origin || destination.href === window.location.href) return;
+      if (!window.confirm("You have unsaved scheduler changes. Leave this page?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("click", confirmInternalNavigation, true);
+    return () => {
+      window.removeEventListener("beforeunload", warnBeforeLeave);
+      document.removeEventListener("click", confirmInternalNavigation, true);
+    };
+  }, [isUnsaved]);
+
+  const saveSchedulerState = () => {
+    try {
+      const snapshot = JSON.stringify(persistedState);
+      localStorage.setItem(SCHEDULER_STORAGE_KEY, JSON.stringify({ version: 1, state: persistedState }));
+      setSavedSnapshot(snapshot);
+      setPersistenceReady(true);
+      setSaveMessage("Saved in this browser.");
+    } catch {
+      setSaveMessage("Could not save. Browser storage may be full or unavailable.");
+    }
+  };
 
   useEffect(() => {
     const query = courseSearch.trim();
@@ -2662,6 +2752,19 @@ export default function Scheduler() {
           <p className="text-text-muted mt-2">
             Find conflict-free weekly schedules from course meeting times.
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={saveSchedulerState}
+              disabled={!persistenceReady}
+              className="border-border-panel bg-panel-bg hover:bg-surface-1 rounded-md border px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+            >
+              Save settings and results
+            </button>
+            <span className="text-text-muted text-xs" aria-live="polite">
+              {isUnsaved ? "Unsaved changes" : saveMessage || "Saved state is up to date"}
+            </span>
+          </div>
         </header>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
